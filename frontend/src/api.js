@@ -78,21 +78,69 @@ export const api = {
 };
 
 export function subscribeJobEvents(jobId, onEvent, onError) {
+  let closed = false;
+  let seenCount = 0;
+  let pollTimer = null;
+  let pollFailures = 0;
+
+  function dispatch(ev) {
+    seenCount += 1;
+    onEvent(ev);
+    if (ev.type === 'complete' || ev.type === 'error') {
+      cleanup();
+    }
+  }
+
+  function cleanup() {
+    closed = true;
+    if (pollTimer) {
+      clearTimeout(pollTimer);
+      pollTimer = null;
+    }
+    es.close();
+  }
+
+  async function pollFallback() {
+    if (closed) return;
+    try {
+      const state = await requestJson(`/api/jobs/${encodeURIComponent(jobId)}`);
+      pollFailures = 0;
+      const evs = state.events || [];
+      while (seenCount < evs.length && !closed) {
+        dispatch(evs[seenCount]);
+      }
+      if (!closed && state.status === 'complete' && state.video) {
+        dispatch({ type: 'complete', video: state.video });
+      } else if (!closed && state.status === 'error') {
+        dispatch({ type: 'error', message: state.error || 'Render failed.' });
+      } else if (!closed) {
+        pollTimer = setTimeout(pollFallback, 2500);
+      }
+    } catch (err) {
+      pollFailures += 1;
+      if (pollFailures >= 5 && !closed) {
+        cleanup();
+        if (onError) onError(err?.message);
+      } else if (!closed) {
+        pollTimer = setTimeout(pollFallback, 3000);
+      }
+    }
+  }
+
   const es = new EventSource(`${API_BASE}/api/jobs/${jobId}/events`);
   es.onmessage = (ev) => {
     try {
       const parsed = JSON.parse(ev.data);
-      onEvent(parsed);
-      if (parsed.type === 'complete' || parsed.type === 'error') {
-        es.close();
-      }
+      dispatch(parsed);
     } catch {
       // ignore keepalive / malformed chunk
     }
   };
   es.onerror = () => {
-    if (onError) onError();
     es.close();
+    if (!closed && !pollTimer) {
+      pollTimer = setTimeout(pollFallback, 1500);
+    }
   };
-  return () => es.close();
+  return cleanup;
 }
