@@ -68,7 +68,7 @@ export function HomePage({ health, samples, onStartWithTopic, onNavigate, onInsp
                   }
                 }}
                 placeholder="Type a video topic to start..."
-                className="w-full max-w-sm rounded-full bg-[#F5F6F7] border border-[#E6E8EC] focus:border-[#0E0F0E] focus:bg-white focus:outline-none px-4 py-2.5 text-xs text-[#0E0F0E] placeholder:text-[#9CA0A6] transition"
+                className="w-full max-w-sm rounded-full bg-[#F5F6F7] clay-inset border border-[#E6E8EC] focus:border-[#0E0F0E] focus:bg-white focus:outline-none px-4 py-2.5 text-xs text-[#0E0F0E] placeholder:text-[#9CA0A6] transition"
               />
               <div>
                 <LimeArrowPill onClick={() => onStartWithTopic(quickTopic)}>
@@ -80,7 +80,7 @@ export function HomePage({ health, samples, onStartWithTopic, onNavigate, onInsp
 
           {/* Center Column: Elevated Media Pedestal + Floating Motion Chip */}
           <div className="lg:col-span-5 flex justify-center animate-fade-up-1 relative">
-            <div className="w-full max-w-[395px] bg-white rounded-[30px] p-3.5 shadow-[0_24px_70px_-24px_rgba(0,0,0,0.16)] border border-[#E8EAEE] transition-transform duration-300 hover:-translate-y-1">
+            <div className="w-full max-w-[395px] bg-white rounded-[30px] p-3.5 clay-surface border border-[#E8EAEE] transition-transform duration-300 hover:-translate-y-1">
               <div
                 className={`relative rounded-[22px] bg-[#DCE2E7] overflow-hidden flex items-center justify-center transition-all duration-300 ${
                   heroAspect === '9:16' ? 'aspect-[9/13]' : 'aspect-[4/4.2]'
@@ -247,7 +247,7 @@ export function HomePage({ health, samples, onStartWithTopic, onNavigate, onInsp
             </div>
 
             {/* Subtle floating motion graphic chip */}
-            <div className="animate-float-slow inline-flex items-center gap-2.5 rounded-2xl bg-[#F5F6F7] border border-[#E6E8EC] px-3.5 py-2.5 text-xs">
+            <div className="animate-float-slow inline-flex items-center gap-2.5 rounded-2xl bg-[#F5F6F7] clay-soft border border-[#E6E8EC] px-3.5 py-2.5 text-xs">
               <span className="flex items-end gap-0.5 h-3.5">
                 <span className="eq-bar w-1 h-3 bg-[#0E0F0E] rounded-full" />
                 <span className="eq-bar w-1 h-3.5 bg-[#0E0F0E] rounded-full" style={{ animationDelay: '0.2s' }} />
@@ -308,10 +308,10 @@ export function HomePage({ health, samples, onStartWithTopic, onNavigate, onInsp
                 playClickSound();
                 onNavigate('studio');
               }}
-              className="rounded-[22px] bg-[#E8ECEF] hover:bg-[#E1E6EA] p-5 min-h-[190px] sm:aspect-square flex flex-col justify-between border border-[#E2E6EA] hover:border-[#0E0F0E] transition-all duration-300 hover:-translate-y-1 cursor-pointer group"
+              className="rounded-[22px] bg-[#E8ECEF] hover:bg-[#E1E6EA] clay-soft p-5 min-h-[190px] sm:aspect-square flex flex-col justify-between border border-[#E2E6EA] hover:border-[#0E0F0E] transition-all duration-300 hover:-translate-y-1 cursor-pointer group"
             >
               <div className="flex items-center justify-between">
-                <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center transition-transform duration-300 group-hover:scale-110">
+                <div className="w-10 h-10 rounded-full bg-white clay-surface flex items-center justify-center transition-transform duration-300 group-hover:scale-110">
                   <Sparkles className="w-4 h-4 text-[#0E0F0E]" />
                 </div>
                 <span className="font-mono-tech text-[10px] px-2.5 py-1 rounded-full bg-white/80 text-[#0E0F0E]">
@@ -333,10 +333,10 @@ export function HomePage({ health, samples, onStartWithTopic, onNavigate, onInsp
                 playClickSound();
                 onNavigate('studio');
               }}
-              className="rounded-[22px] bg-[#E8ECEF] hover:bg-[#E1E6EA] p-5 min-h-[190px] sm:aspect-square flex flex-col justify-between border border-[#E2E6EA] hover:border-[#0E0F0E] transition-all duration-300 hover:-translate-y-1 cursor-pointer group"
+              className="rounded-[22px] bg-[#E8ECEF] hover:bg-[#E1E6EA] clay-soft p-5 min-h-[190px] sm:aspect-square flex flex-col justify-between border border-[#E2E6EA] hover:border-[#0E0F0E] transition-all duration-300 hover:-translate-y-1 cursor-pointer group"
             >
               <div className="flex items-center justify-between">
-                <div className="w-10 h-10 rounded-full bg-[#0E0F0E] text-[#C1F261] flex items-center justify-center transition-transform duration-300 group-hover:scale-110">
+                <div className="w-10 h-10 rounded-full bg-[#0E0F0E] clay-dark text-[#C1F261] flex items-center justify-center transition-transform duration-300 group-hover:scale-110">
                   <Film className="w-4 h-4" />
                 </div>
                 <span className="font-mono-tech text-[10px] px-2.5 py-1 rounded-full bg-[#0E0F0E] text-white">
@@ -390,7 +390,7 @@ export function HomePage({ health, samples, onStartWithTopic, onNavigate, onInsp
                   playClickSound();
                   onInspectVideo(item);
                 }}
-                className="text-left rounded-[22px] border border-[#E6E8EC] bg-[#FAFAFB] hover:border-[#0E0F0E] p-3 transition-all duration-300 hover:-translate-y-1 hover:shadow-lg group cursor-pointer"
+                className="text-left rounded-[22px] border border-[#E6E8EC] bg-[#FAFAFB] clay-surface hover:border-[#0E0F0E] p-3 transition-all duration-300 hover:-translate-y-1 cursor-pointer group"
               >
                 <div className="rounded-[16px] bg-[#E8ECEF] aspect-video overflow-hidden relative">
                   <img

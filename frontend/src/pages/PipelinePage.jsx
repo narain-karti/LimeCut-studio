@@ -235,7 +235,7 @@ export function PipelinePage({ health, showFaqFirst = false }) {
             </div>
 
             {/* Animated Interactive Stage Chain */}
-            <div className="mt-7 rounded-[26px] bg-[#F5F6F7] border border-[#E6E8EC] p-5 sm:p-7">
+            <div className="mt-7 rounded-[26px] bg-[#F5F6F7] clay-soft border border-[#E6E8EC] p-5 sm:p-7">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-stretch relative">
                 {ARCHITECTURE_NODES.map((node, idx) => {
                   const Icon = node.icon;
@@ -256,10 +256,10 @@ export function PipelinePage({ health, showFaqFirst = false }) {
                         }}
                         className={`w-full text-left rounded-[20px] p-4 border transition-all duration-300 cursor-pointer flex flex-col justify-between ${
                           selected
-                            ? 'bg-[#0E0F0E] border-[#0E0F0E] text-white -translate-y-1 shadow-lg'
+                            ? 'bg-[#0E0F0E] clay-dark border-[#0E0F0E] text-white -translate-y-1'
                             : passed
-                            ? 'bg-[#ECFAE0] border-[#D5E6C4] text-[#0E0F0E]'
-                            : 'bg-white border-[#E6E8EC] hover:border-[#0E0F0E] text-[#0E0F0E]'
+                            ? 'bg-[#ECFAE0] clay-soft border-[#D5E6C4] text-[#0E0F0E]'
+                            : 'bg-white clay-surface border-[#E6E8EC] hover:border-[#0E0F0E] text-[#0E0F0E]'
                         }`}
                       >
                         <div className="flex items-center justify-between">
@@ -399,7 +399,7 @@ export function PipelinePage({ health, showFaqFirst = false }) {
                   <div
                     key={svc.key}
                     onMouseEnter={playHoverSound}
-                    className="rounded-[20px] border border-[#E6E8EC] hover:border-[#0E0F0E] bg-[#FAFAFB] p-4 flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5"
+                    className="rounded-[20px] border border-[#E6E8EC] hover:border-[#0E0F0E] bg-[#FAFAFB] clay-soft p-4 flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-sm">{svc.name}</span>

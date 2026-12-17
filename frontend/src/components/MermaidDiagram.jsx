@@ -58,7 +58,7 @@ export function MermaidDiagram({ chart, title }) {
   }, [chart, safeId]);
 
   return (
-    <div className="rounded-[24px] border border-[#E6E8EC] bg-white overflow-hidden">
+    <div className="rounded-[24px] border border-[#E6E8EC] bg-white clay-surface overflow-hidden">
       <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#F1F2F4] bg-[#FAFAFB]">
         <span className="font-mono-tech text-xs font-semibold text-[#0E0F0E]">
           {title}

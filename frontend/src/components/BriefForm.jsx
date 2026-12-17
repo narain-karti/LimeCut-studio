@@ -85,7 +85,7 @@ export function BriefForm({
   }
 
   return (
-    <section className="rounded-[26px] border border-[#E6E8EC] bg-white p-6 sm:p-8 shadow-[0_12px_40px_-24px_rgba(0,0,0,0.08)]">
+    <section className="rounded-[26px] border border-[#E6E8EC] bg-white clay-surface p-6 sm:p-8">
       <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-[#F1F2F4]">
         <div>
           <span className="font-mono-tech text-[11px] uppercase tracking-wider text-[#6D7278]">
@@ -107,7 +107,7 @@ export function BriefForm({
           value={topic}
           onChange={(e) => setTopic(e.target.value)}
           placeholder="e.g., How deep-sea hydrothermal vents power ecosystems without sunlight..."
-          className="w-full rounded-2xl bg-[#F5F6F7] border border-[#E6E8EC] focus:border-[#0E0F0E] focus:bg-white focus:outline-none px-4 py-3.5 text-sm text-[#0E0F0E] placeholder:text-[#9CA0A6] transition"
+          className="w-full rounded-2xl bg-[#F5F6F7] clay-inset border border-[#E6E8EC] focus:border-[#0E0F0E] focus:bg-white focus:outline-none px-4 py-3.5 text-sm text-[#0E0F0E] placeholder:text-[#9CA0A6] transition"
         />
 
         <div className="flex flex-wrap gap-2 mt-3">
@@ -131,7 +131,7 @@ export function BriefForm({
       {/* Core Selectors */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
         {/* Scene Count */}
-        <div className="rounded-2xl bg-[#F5F6F7] p-3.5 border border-[#ECEEF1]">
+        <div className="rounded-2xl bg-[#F5F6F7] clay-soft p-3.5 border border-[#ECEEF1]">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6D7278]">
             Scenes (15–30s)
           </div>
@@ -158,7 +158,7 @@ export function BriefForm({
         </div>
 
         {/* Aspect Ratio */}
-        <div className="rounded-2xl bg-[#F5F6F7] p-3.5 border border-[#ECEEF1]">
+        <div className="rounded-2xl bg-[#F5F6F7] clay-soft p-3.5 border border-[#ECEEF1]">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6D7278]">
             Format &amp; Ratio
           </div>
@@ -188,7 +188,7 @@ export function BriefForm({
         </div>
 
         {/* Visual Source Mode */}
-        <div className="rounded-2xl bg-[#F5F6F7] p-3.5 border border-[#ECEEF1]">
+        <div className="rounded-2xl bg-[#F5F6F7] clay-soft p-3.5 border border-[#ECEEF1]">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6D7278]">
             Visual Source
           </div>
@@ -219,7 +219,7 @@ export function BriefForm({
         </div>
 
         {/* Narrator Voice */}
-        <div className="rounded-2xl bg-[#F5F6F7] p-3.5 border border-[#ECEEF1]">
+        <div className="rounded-2xl bg-[#F5F6F7] clay-soft p-3.5 border border-[#ECEEF1]">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6D7278]">
               Narrator Voice

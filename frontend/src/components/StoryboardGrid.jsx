@@ -104,7 +104,7 @@ export function StoryboardGrid({
   }
 
   return (
-    <section className="mt-8 rounded-[26px] border border-[#E6E8EC] bg-white p-6 sm:p-8 shadow-[0_12px_40px_-24px_rgba(0,0,0,0.08)]">
+    <section className="mt-8 rounded-[26px] border border-[#E6E8EC] bg-white clay-surface p-6 sm:p-8">
       {/* Header + Style Guide */}
       <div className="flex flex-wrap items-start justify-between gap-4 pb-6 border-b border-[#F1F2F4]">
         <div className="flex-1 min-w-[260px]">
@@ -156,7 +156,7 @@ export function StoryboardGrid({
           return (
             <div
               key={scene.scene_number}
-              className="rounded-[22px] border border-[#E6E8EC] bg-[#FAFAFB] p-5 grid grid-cols-1 lg:grid-cols-12 gap-5"
+              className="rounded-[22px] border border-[#E6E8EC] bg-[#FAFAFB] clay-soft p-5 grid grid-cols-1 lg:grid-cols-12 gap-5"
             >
               {/* Controls + Script */}
               <div className="lg:col-span-7 space-y-3">

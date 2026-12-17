@@ -23,7 +23,8 @@ COPY backend/ ./backend/
 COPY samples/ ./samples/
 COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
 
-RUN mkdir -p backend/workspace backend/outputs backend/cache
+RUN mkdir -p backend/workspace backend/outputs backend/cache \
+    && chmod -R 777 backend/workspace backend/outputs backend/cache
 
 EXPOSE 8000
 CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --app-dir backend"]

@@ -27,7 +27,7 @@ export function ProgressStepper({
   const currentIdx = STAGE_ORDER[stage] ?? 1;
 
   return (
-    <section className="mt-8 rounded-[26px] border border-[#E6E8EC] bg-white p-6 sm:p-8 shadow-[0_12px_40px_-24px_rgba(0,0,0,0.08)]">
+    <section className="mt-8 rounded-[26px] border border-[#E6E8EC] bg-white clay-surface p-6 sm:p-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <span className="font-mono-tech text-[11px] uppercase tracking-wider text-[#6D7278]">
