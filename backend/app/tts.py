@@ -43,20 +43,19 @@ def _format_srt_ts(seconds: float) -> str:
     return f"{hrs:02d}:{mins:02d}:{secs:02d},{ms:03d}"
 
 
+_TTS_TRANSLATION = str.maketrans({
+    "\u2014": ", ",
+    "\u2013": ", ",
+    "\u2018": "'",
+    "\u2019": "'",
+    "\u201c": '"',
+    "\u201d": '"',
+    "\u2026": "...",
+})
+
+
 def _clean_tts_text(text: str) -> str:
-    replacements = {
-        "\u2014": ", ",
-        "\u2013": ", ",
-        "\u2018": "'",
-        "\u2019": "'",
-        "\u201c": '"',
-        "\u201d": '"',
-        "\u2026": "...",
-    }
-    out = text
-    for k, v in replacements.items():
-        out = out.replace(k, v)
-    return " ".join(out.strip().split())
+    return " ".join(text.translate(_TTS_TRANSLATION).strip().split())
 
 
 def _distribute_words_evenly(text: str, duration: float) -> list[WordTiming]:

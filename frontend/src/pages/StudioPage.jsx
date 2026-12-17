@@ -4,6 +4,7 @@ import { BriefForm } from '../components/BriefForm';
 import { ProgressStepper } from '../components/ProgressStepper';
 import { StoryboardGrid } from '../components/StoryboardGrid';
 import { VideoPlayer } from '../components/VideoPlayer';
+import { playSuccessSound } from '../sound';
 
 const OFFLINE_TEMPLATE_STORYBOARD = {
   title: 'The Secret Life of Deep Ocean Vents',
@@ -57,7 +58,7 @@ const OFFLINE_TEMPLATE_STORYBOARD = {
   ],
 };
 
-export function StudioPage({ initialTopic, health, onVideoCreated }) {
+export function StudioPage({ initialTopic, health, samples = [], onVideoCreated }) {
   const [topic, setTopic] = useState(initialTopic || '');
   const [sceneCount, setSceneCount] = useState(4);
   const [styleHint, setStyleHint] = useState('');
@@ -127,6 +128,7 @@ export function StudioPage({ initialTopic, health, onVideoCreated }) {
       setJobId(res.job_id);
       setProvider(res.provider || 'gemini-2.5-flash');
       setStoryboard(res.storyboard);
+      playSuccessSound();
       if (res.storyboard?.suggested_bgm_mood && options.bgm_mood !== 'none' && options.bgm_mood !== 'custom') {
         setOptions((p) => ({ ...p, bgm_mood: res.storyboard.suggested_bgm_mood }));
       }
@@ -138,9 +140,13 @@ export function StudioPage({ initialTopic, health, onVideoCreated }) {
   }
 
   async function handleLoadTemplate() {
-    const sampleTopic = 'How deep-sea hydrothermal vents sustain alien life without sunlight';
+    const sample = samples.find((s) => s.storyboard?.scenes?.length >= 3);
+    const draft = sample ? sample.storyboard : OFFLINE_TEMPLATE_STORYBOARD;
+    const sampleTopic = sample
+      ? sample.topic
+      : 'How deep-sea hydrothermal vents sustain alien life without sunlight';
     setTopic(sampleTopic);
-    setSceneCount(4);
+    setSceneCount(draft.scenes.length);
     setSbError('');
     setOutputVideo(null);
     setRenderPhase(null);
@@ -148,10 +154,10 @@ export function StudioPage({ initialTopic, health, onVideoCreated }) {
     try {
       const res = await api.registerDraft({
         topic: sampleTopic,
-        storyboard: OFFLINE_TEMPLATE_STORYBOARD,
+        storyboard: draft,
       });
       setJobId(res.job_id);
-      setProvider(res.provider || 'gemini-2.5-flash');
+      setProvider(res.provider || 'offline-template');
       setStoryboard(res.storyboard);
     } catch (err) {
       setSbError(err.message);
@@ -193,6 +199,7 @@ export function StudioPage({ initialTopic, health, onVideoCreated }) {
             setRenderPhase('done');
             setOutputVideo(ev.video);
             setLogs((l) => [...l, 'MP4 render finished!']);
+            playSuccessSound();
             if (onVideoCreated) onVideoCreated(ev.video);
           } else if (ev.type === 'error') {
             setRenderPhase('error');
@@ -236,7 +243,7 @@ export function StudioPage({ initialTopic, health, onVideoCreated }) {
                 key={lbl}
                 className={`px-3 py-1.5 rounded-full border ${
                   active
-                    ? 'bg-[#C1F261] border-[#C1F261] text-[#0E0F0E] font-semibold'
+                    ? 'bg-[#0E0F0E] border-[#0E0F0E] text-[#C1F261] font-semibold'
                     : 'bg-[#F5F6F7] border-[#E6E8EC] text-[#6D7278]'
                 }`}
               >

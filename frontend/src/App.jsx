@@ -7,8 +7,15 @@ import { HomePage } from './pages/HomePage';
 import { PipelinePage } from './pages/PipelinePage';
 import { StudioPage } from './pages/StudioPage';
 
+const VALID_ROUTES = new Set(['home', 'studio', 'gallery', 'pipeline', 'faq']);
+
+function readRouteFromHash() {
+  const clean = window.location.hash.replace(/^#\/?/, '').toLowerCase();
+  return VALID_ROUTES.has(clean) ? clean : 'home';
+}
+
 export default function App() {
-  const [route, setRoute] = useState('home');
+  const [route, setRoute] = useState(readRouteFromHash);
   const [topicDraft, setTopicDraft] = useState('');
   const [health, setHealth] = useState(null);
   const [samples, setSamples] = useState([]);
@@ -21,8 +28,16 @@ export default function App() {
     api.videos().then(setUserVideos).catch(() => {});
   }, []);
 
+  useEffect(() => {
+    const onHashChange = () => setRoute(readRouteFromHash());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
   function handleNavigate(target) {
-    setRoute(target);
+    const next = VALID_ROUTES.has(target) ? target : 'home';
+    setRoute(next);
+    window.location.hash = `#/${next}`;
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -57,6 +72,7 @@ export default function App() {
         <StudioPage
           initialTopic={topicDraft}
           health={health}
+          samples={samples}
           onVideoCreated={(vid) => setUserVideos((prev) => [vid, ...prev])}
         />
       </div>

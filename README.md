@@ -74,6 +74,14 @@ $env:PYTHONPATH="backend"
 backend\.venv\Scripts\pytest.exe backend\tests\test_smoke_pipeline.py -v
 ```
 
+## Production Deployment (Single Unified URL)
+
+Because video compilation requires **FFmpeg + Python**, deploy the included multi-stage [Dockerfile](Dockerfile) (which builds `frontend/dist` and serves both the React SPA and FastAPI API from one container):
+
+1. **Hugging Face Spaces (Free 16 GB RAM Docker Space — best for MoviePy):** Create a Docker Space, push this repository, add your API keys under **Settings → Variables and secrets**, and set `PORT=7860` (or update Space `app_port: 8000` in Space README metadata).
+2. **Render (`render.yaml`):** Push to GitHub → **New + → Blueprint** (or Docker Web Service) → supply `GEMINI_API_KEY`, `POLLINATIONS_API_KEY`, `PIXABAY_API_KEY` → deploys to `https://<your-app>.onrender.com`. *(Note: Render's 512 MB free instance can OOM during 720p MoviePy encodes; use a 2 GB+ plan or Hugging Face Spaces' free 16 GB Docker tier for heavy video rendering.)*
+3. **Railway / Fly.io:** Auto-detects `Dockerfile`, exposes `$PORT`, and probes `/healthz`.
+
 ## Credits & Licensing
 
 - Stock media powered by **Pixabay** and **Pexels** APIs (per-clip creator credits are surfaced in the UI).

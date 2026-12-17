@@ -1,7 +1,15 @@
-/** Typed REST and SSE API helpers for LimeCut Studio. */
+/** Typed REST, media URL, and SSE API helpers for LimeCut Studio. */
 
-async function requestJson(url, options = {}) {
-  const res = await fetch(url, options);
+export const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '');
+
+export function mediaUrl(path) {
+  if (!path) return '';
+  if (path.startsWith('http://') || path.startsWith('https://')) return path;
+  return `${API_BASE}${path}`;
+}
+
+async function requestJson(path, options = {}) {
+  const res = await fetch(`${API_BASE}${path}`, options);
   const text = await res.text();
   let data = null;
   try {
@@ -26,13 +34,10 @@ export const api = {
     }),
   bgmOptions: (q = '') =>
     requestJson(`/api/bgm${q ? `?q=${encodeURIComponent(q)}` : ''}`),
-  uploadBgm: async (file) => {
+  uploadBgm: (file) => {
     const fd = new FormData();
     fd.append('file', file);
-    const res = await fetch('/api/bgm/upload', { method: 'POST', body: fd });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data?.detail || 'Upload failed');
-    return data;
+    return requestJson('/api/bgm/upload', { method: 'POST', body: fd });
   },
   generateStoryboard: (payload) =>
     requestJson('/api/storyboard', {
@@ -73,7 +78,7 @@ export const api = {
 };
 
 export function subscribeJobEvents(jobId, onEvent, onError) {
-  const es = new EventSource(`/api/jobs/${jobId}/events`);
+  const es = new EventSource(`${API_BASE}/api/jobs/${jobId}/events`);
   es.onmessage = (ev) => {
     try {
       const parsed = JSON.parse(ev.data);

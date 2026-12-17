@@ -59,7 +59,7 @@ export function ProgressStepper({
               key={st.id}
               className={`rounded-2xl p-4 border transition ${
                 done
-                  ? 'bg-[#F1FCDB] border-[#C1F261]'
+                  ? 'bg-[#F2F4F7] border-[#D7DCE2]'
                   : active
                   ? 'bg-[#0E0F0E] border-[#0E0F0E] text-white'
                   : 'bg-[#F5F6F7] border-[#ECEEF1] text-[#6D7278]'

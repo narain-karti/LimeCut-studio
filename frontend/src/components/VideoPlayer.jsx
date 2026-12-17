@@ -1,4 +1,5 @@
 import { Download, FileText, RotateCcw } from 'lucide-react';
+import { mediaUrl } from '../api';
 import { LimeArrowPill } from './Buttons';
 
 export function VideoPlayer({ video, onBackToEdit }) {
@@ -38,8 +39,8 @@ export function VideoPlayer({ video, onBackToEdit }) {
         >
           <video
             key={video.video_url}
-            src={video.video_url}
-            poster={video.poster_url}
+            src={mediaUrl(video.video_url)}
+            poster={mediaUrl(video.poster_url)}
             controls
             playsInline
             className="w-full h-auto block"
@@ -50,7 +51,7 @@ export function VideoPlayer({ video, onBackToEdit }) {
       {/* Actions */}
       <div className="mt-7 flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
-          <a href={`/api/videos/${video.id}/download`} download>
+          <a href={mediaUrl(`/api/videos/${video.id}/download`)} download>
             <LimeArrowPill>
               <span className="inline-flex items-center gap-1.5">
                 <Download className="w-4 h-4" /> Download MP4
@@ -60,9 +61,9 @@ export function VideoPlayer({ video, onBackToEdit }) {
 
           {video.srt_url && (
             <a
-              href={`/api/videos/${video.id}/captions.srt`}
+              href={mediaUrl(`/api/videos/${video.id}/captions.srt`)}
               download
-              className="inline-flex items-center gap-2 rounded-full border border-white/20 hover:border-[#C1F261] px-5 py-2.5 text-sm font-medium transition"
+              className="inline-flex items-center gap-2 rounded-full border border-white/20 hover:border-white px-5 py-2.5 text-sm font-medium transition"
             >
               <FileText className="w-4 h-4" /> Download .SRT
             </a>

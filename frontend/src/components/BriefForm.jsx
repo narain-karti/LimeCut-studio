@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Film, Music, Play, Sliders, Sparkles, Upload, Volume2 } from 'lucide-react';
-import { api } from '../api';
+import { api, mediaUrl } from '../api';
+import { playClickSound, playHoverSound } from '../sound';
 import { LimeArrowPill } from './Buttons';
 
 const STARTER_TOPICS = [
@@ -42,7 +43,7 @@ export function BriefForm({
     setErrorMsg('');
     try {
       const res = await api.previewVoice(options.voice);
-      setPreviewAudioUrl(`${res.url}?t=${Date.now()}`);
+      setPreviewAudioUrl(mediaUrl(`${res.url}?t=${Date.now()}`));
       setTimeout(() => audioRef.current?.play().catch(() => {}), 60);
     } catch (e) {
       setErrorMsg(e.message);
@@ -94,12 +95,6 @@ export function BriefForm({
             Describe your short video
           </h2>
         </div>
-
-        {!geminiReady && (
-          <div className="px-3.5 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">
-            Gemini key missing/inactive in backend/.env — template mode ready
-          </div>
-        )}
       </div>
 
       {/* Topic Prompt */}
@@ -120,8 +115,12 @@ export function BriefForm({
             <button
               key={item}
               type="button"
-              onClick={() => setTopic(item)}
-              className="text-xs px-3 py-1.5 rounded-full bg-[#F5F6F7] hover:bg-[#F1FCDB] border border-[#E6E8EC] hover:border-[#C1F261] text-[#4B5056] hover:text-[#0E0F0E] transition cursor-pointer"
+              onMouseEnter={playHoverSound}
+              onClick={() => {
+                playClickSound();
+                setTopic(item);
+              }}
+              className="text-xs px-3 py-1.5 rounded-full bg-[#F5F6F7] hover:bg-[#ECEFF3] border border-[#E6E8EC] hover:border-[#0E0F0E] text-[#4B5056] hover:text-[#0E0F0E] transition cursor-pointer"
             >
               {item.length > 52 ? `${item.slice(0, 52)}...` : item}
             </button>
@@ -141,7 +140,11 @@ export function BriefForm({
               <button
                 key={cnt}
                 type="button"
-                onClick={() => setSceneCount(cnt)}
+                onMouseEnter={playHoverSound}
+                onClick={() => {
+                  playClickSound();
+                  setSceneCount(cnt);
+                }}
                 className={`py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
                   sceneCount === cnt
                     ? 'bg-[#0E0F0E] text-[#C1F261]'
@@ -167,7 +170,11 @@ export function BriefForm({
               <button
                 key={r.id}
                 type="button"
-                onClick={() => setOptions((prev) => ({ ...prev, aspect_ratio: r.id }))}
+                onMouseEnter={playHoverSound}
+                onClick={() => {
+                  playClickSound();
+                  setOptions((prev) => ({ ...prev, aspect_ratio: r.id }));
+                }}
                 className={`py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
                   options.aspect_ratio === r.id
                     ? 'bg-[#0E0F0E] text-[#C1F261]'
@@ -194,7 +201,11 @@ export function BriefForm({
               <button
                 key={m.id}
                 type="button"
-                onClick={() => setOptions((prev) => ({ ...prev, visual_mode: m.id }))}
+                onMouseEnter={playHoverSound}
+                onClick={() => {
+                  playClickSound();
+                  setOptions((prev) => ({ ...prev, visual_mode: m.id }));
+                }}
                 className={`py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
                   options.visual_mode === m.id
                     ? 'bg-[#0E0F0E] text-[#C1F261]'

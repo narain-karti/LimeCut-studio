@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Play } from 'lucide-react';
+import { mediaUrl } from '../api';
 import { LimeArrowPill } from '../components/Buttons';
+import { playClickSound, playHoverSound } from '../sound';
 
 export function GalleryPage({ samples, userVideos, onInspectVideo, onGoStudio }) {
   const [filter, setFilter] = useState('all');
@@ -43,7 +45,11 @@ export function GalleryPage({ samples, userVideos, onInspectVideo, onGoStudio })
           <button
             key={tab.id}
             type="button"
-            onClick={() => setFilter(tab.id)}
+            onMouseEnter={playHoverSound}
+            onClick={() => {
+              playClickSound();
+              setFilter(tab.id);
+            }}
             className={`px-4 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
               filter === tab.id
                 ? 'bg-[#0E0F0E] text-[#C1F261]'
@@ -68,13 +74,17 @@ export function GalleryPage({ samples, userVideos, onInspectVideo, onGoStudio })
           {combined.map((item) => (
             <div
               key={item.id}
-              onClick={() => onInspectVideo(item)}
-              className="rounded-[24px] border border-[#E6E8EC] bg-white hover:border-[#0E0F0E] p-3.5 shadow-[0_10px_30px_-20px_rgba(0,0,0,0.12)] transition cursor-pointer group flex flex-col justify-between"
+              onMouseEnter={playHoverSound}
+              onClick={() => {
+                playClickSound();
+                onInspectVideo(item);
+              }}
+              className="rounded-[24px] border border-[#E6E8EC] bg-white hover:border-[#0E0F0E] p-3.5 shadow-[0_10px_30px_-20px_rgba(0,0,0,0.12)] transition-all duration-300 hover:-translate-y-1 hover:shadow-xl cursor-pointer group flex flex-col justify-between"
             >
               <div>
                 <div className="rounded-[18px] bg-[#E8ECEF] aspect-video overflow-hidden relative">
                   <img
-                    src={item.poster_url}
+                    src={mediaUrl(item.poster_url)}
                     alt={item.title}
                     className="w-full h-full object-cover group-hover:scale-[1.03] transition duration-300"
                   />

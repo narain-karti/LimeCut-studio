@@ -1,4 +1,4 @@
-"""FastAPI backend server for LimeCut Studio (REST + SSE progress streaming)."""
+"""FastAPI backend server for LimeCut Studio (REST + SSE progress streaming + production SPA serving)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import subprocess
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,17 +20,17 @@ from pydantic import BaseModel
 from app.audio_mix import list_local_bgm, resolve_bgm_file, search_jamendo_tracks
 from app.compiler import PreparedSceneAsset, compile_video
 from app.config import (
-    ASPECT_DIMENSIONS,
-    BGM_DIR,
     CACHE_DIR,
+    CORS_ORIGINS,
     DEFAULT_VOICES,
+    JAMENDO_CLIENT_ID,
     OUTPUTS_DIR,
+    ROOT_DIR,
     SAMPLES_DIR,
     WORKSPACE_DIR,
     get_health_status,
-    settings,
 )
-from app.jobs import delete_video_record, job_store, load_library, save_video_record
+from app.jobs import create_job, delete_video_record, get_job, load_library, save_video_record
 from app.schemas import (
     RenderRequest,
     ScenePreviewAudioRequest,
@@ -49,7 +49,7 @@ app = FastAPI(title="LimeCut Studio API", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins or ["*"],
+    allow_origins=CORS_ORIGINS or ["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -58,13 +58,17 @@ app.add_middleware(
 app.mount("/media/outputs", StaticFiles(directory=str(OUTPUTS_DIR)), name="outputs")
 app.mount("/media/samples", StaticFiles(directory=str(SAMPLES_DIR)), name="samples")
 app.mount("/media/workspace", StaticFiles(directory=str(WORKSPACE_DIR)), name="workspace")
-app.mount("/media/bgm", StaticFiles(directory=str(BGM_DIR)), name="bgm")
 app.mount("/media/cache", StaticFiles(directory=str(CACHE_DIR)), name="cache")
 
 
 def _safe_slug(text: str) -> str:
     cleaned = re.sub(r"[^a-zA-Z0-9_-]+", "_", text).strip("_")
     return cleaned[:48] or "video"
+
+
+@app.get("/healthz")
+def liveness() -> dict[str, str]:
+    return {"status": "ok"}
 
 
 @app.get("/api/health")
@@ -92,7 +96,7 @@ async def get_bgm_options(q: Optional[str] = Query(default=None)) -> dict:
     return {
         "bundled": list_local_bgm(),
         "jamendo": jamendo,
-        "jamendo_enabled": bool(settings.jamendo_client_id),
+        "jamendo_enabled": bool(JAMENDO_CLIENT_ID),
     }
 
 
@@ -131,7 +135,7 @@ async def create_storyboard(req: StoryboardRequest) -> StoryboardAPIResponse:
         raise HTTPException(status_code=500, detail=f"Storyboard generation failed: {exc}") from exc
 
     job_id = uuid.uuid4().hex[:12]
-    job = job_store.create_job(job_id=job_id, topic=req.topic, storyboard=draft)
+    job = create_job(job_id=job_id, topic=req.topic, storyboard=draft)
     job.emit("stage", {"stage": "storyboard_ready", "message": f"Storyboard generated via {provider}."})
     return StoryboardAPIResponse(job_id=job_id, topic=req.topic, provider=provider, storyboard=draft)
 
@@ -145,7 +149,7 @@ class RegisterDraftPayload(BaseModel):
 async def register_storyboard_draft(req: RegisterDraftPayload) -> StoryboardAPIResponse:
     """Register an editable template/manual storyboard as a renderable backend job."""
     job_id = uuid.uuid4().hex[:12]
-    job = job_store.create_job(job_id=job_id, topic=req.topic, storyboard=req.storyboard)
+    job = create_job(job_id=job_id, topic=req.topic, storyboard=req.storyboard)
     job.emit("stage", {"stage": "storyboard_ready", "message": "Template storyboard loaded for review."})
     return StoryboardAPIResponse(
         job_id=job_id,
@@ -161,7 +165,7 @@ async def preview_scene_visual(
     scene_number: int,
     req: ScenePreviewVisualRequest,
 ) -> dict:
-    job = job_store.get(job_id)
+    job = get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
 
@@ -176,7 +180,6 @@ async def preview_scene_visual(
         out_dir=prev_dir,
         seed_offset=req.seed_offset,
     )
-    # Cache-busting query string for regenerated images
     ts = int(datetime.now(timezone.utc).timestamp() * 1000)
     return {
         "url": f"/media/workspace/{job_id}/previews/{asset_path.name}?v={ts}",
@@ -191,7 +194,7 @@ async def preview_scene_audio(
     scene_number: int,
     req: ScenePreviewAudioRequest,
 ) -> dict:
-    job = job_store.get(job_id)
+    job = get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
 
@@ -206,7 +209,7 @@ async def preview_scene_audio(
 
 
 async def _run_render_pipeline(job_id: str, req: RenderRequest) -> None:
-    job = job_store.get(job_id)
+    job = get_job(job_id)
     if not job:
         return
 
@@ -312,7 +315,6 @@ async def _run_render_pipeline(job_id: str, req: RenderRequest) -> None:
             _sync_log,
         )
 
-        # Deduplicate attribution credits cleanly
         unique_attrs = list(dict.fromkeys(a for a in attributions if a))
         record = VideoRecord(
             id=video_id,
@@ -350,7 +352,7 @@ async def _run_render_pipeline(job_id: str, req: RenderRequest) -> None:
 
 @app.post("/api/jobs/{job_id}/render")
 async def start_render(job_id: str, req: RenderRequest) -> dict[str, str]:
-    job = job_store.get(job_id)
+    job = get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
     if job.status == "rendering":
@@ -363,7 +365,7 @@ async def start_render(job_id: str, req: RenderRequest) -> dict[str, str]:
 
 @app.post("/api/jobs/{job_id}/cancel")
 async def cancel_render(job_id: str) -> dict[str, str]:
-    job = job_store.get(job_id)
+    job = get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
     job.cancel_requested = True
@@ -372,7 +374,7 @@ async def cancel_render(job_id: str) -> dict[str, str]:
 
 @app.get("/api/jobs/{job_id}/events")
 async def stream_job_events(job_id: str) -> StreamingResponse:
-    job = job_store.get(job_id)
+    job = get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
 
@@ -415,28 +417,25 @@ def list_samples() -> list[VideoRecord]:
         return []
 
 
-@app.get("/api/videos/{video_id}/download")
-def download_video(video_id: str) -> FileResponse:
+def _serve_video_asset(video_id: str, ext: Literal["mp4", "srt"], media_type: str) -> FileResponse:
     safe_id = _safe_slug(video_id)
     if safe_id != video_id:
         raise HTTPException(status_code=400, detail="Invalid video id")
     for base in (OUTPUTS_DIR, SAMPLES_DIR):
-        target = base / f"{safe_id}.mp4"
+        target = base / f"{safe_id}.{ext}"
         if target.exists():
-            return FileResponse(target, media_type="video/mp4", filename=f"{safe_id}.mp4")
-    raise HTTPException(status_code=404, detail="Video not found")
+            return FileResponse(target, media_type=media_type, filename=f"{safe_id}.{ext}")
+    raise HTTPException(status_code=404, detail="Asset not found")
+
+
+@app.get("/api/videos/{video_id}/download")
+def download_video(video_id: str) -> FileResponse:
+    return _serve_video_asset(video_id, "mp4", "video/mp4")
 
 
 @app.get("/api/videos/{video_id}/captions.srt")
 def download_captions(video_id: str) -> FileResponse:
-    safe_id = _safe_slug(video_id)
-    if safe_id != video_id:
-        raise HTTPException(status_code=400, detail="Invalid video id")
-    for base in (OUTPUTS_DIR, SAMPLES_DIR):
-        target = base / f"{safe_id}.srt"
-        if target.exists():
-            return FileResponse(target, media_type="text/plain; charset=utf-8", filename=f"{safe_id}.srt")
-    raise HTTPException(status_code=404, detail="Captions not found")
+    return _serve_video_asset(video_id, "srt", "text/plain; charset=utf-8")
 
 
 @app.delete("/api/videos/{video_id}")
@@ -445,3 +444,24 @@ def delete_video(video_id: str) -> dict[str, bool]:
     if not deleted:
         raise HTTPException(status_code=404, detail="Video not found")
     return {"deleted": True}
+
+
+# Serve production React SPA bundle when built (frontend/dist)
+FRONTEND_DIST = ROOT_DIR / "frontend" / "dist"
+if FRONTEND_DIST.exists():
+    assets_dir = FRONTEND_DIST / "assets"
+    if assets_dir.exists():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="spa-assets")
+
+    @app.get("/", include_in_schema=False)
+    def serve_spa_root() -> FileResponse:
+        return FileResponse(FRONTEND_DIST / "index.html")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_spa_fallback(full_path: str) -> FileResponse:
+        if full_path.startswith(("api/", "media/")):
+            raise HTTPException(status_code=404, detail="Not found")
+        candidate = FRONTEND_DIST / full_path
+        if candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(FRONTEND_DIST / "index.html")

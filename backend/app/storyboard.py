@@ -9,7 +9,7 @@ import httpx
 from google import genai
 from google.genai import types
 
-from app.config import settings
+from app.config import GEMINI_API_KEY, POLLINATIONS_API_KEY
 from app.schemas import StoryboardDraft, StoryboardRequest
 
 WORD_BUDGETS: dict[int, tuple[int, int]] = {
@@ -101,10 +101,10 @@ def _normalize_draft(draft: StoryboardDraft, req: StoryboardRequest) -> Storyboa
 
 
 def _generate_with_gemini(req: StoryboardRequest, prompt: str) -> StoryboardDraft:
-    if not settings.gemini_api_key:
+    if not GEMINI_API_KEY:
         raise RuntimeError("GEMINI_API_KEY not configured")
 
-    client = genai.Client(api_key=settings.gemini_api_key)
+    client = genai.Client(api_key=GEMINI_API_KEY)
     response = client.models.generate_content(
         model="gemini-2.5-flash",
         contents=prompt,
@@ -130,8 +130,8 @@ def _generate_with_pollinations(req: StoryboardRequest, prompt: str) -> Storyboa
         f"{schema_hint}"
     )
     headers = {"Content-Type": "application/json"}
-    if settings.pollinations_api_key:
-        headers["Authorization"] = f"Bearer {settings.pollinations_api_key}"
+    if POLLINATIONS_API_KEY:
+        headers["Authorization"] = f"Bearer {POLLINATIONS_API_KEY}"
 
     resp = httpx.post(
         "https://gen.pollinations.ai/v1/chat/completions",
@@ -160,7 +160,7 @@ def generate_storyboard(req: StoryboardRequest) -> tuple[StoryboardDraft, str]:
     prompt = _build_prompt(req)
 
     gemini_err: Exception | None = None
-    if settings.gemini_api_key:
+    if GEMINI_API_KEY:
         try:
             return _generate_with_gemini(req, prompt), "gemini-2.5-flash"
         except Exception as exc:

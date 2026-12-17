@@ -1,9 +1,11 @@
-"""In-memory job state registry, SSE progress broadcaster, and output library persistence."""
+"""In-memory job state registry, SSE broadcaster, workspace TTL cleanup, and output library persistence."""
 
 from __future__ import annotations
 
 import asyncio
 import json
+import shutil
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
@@ -12,6 +14,7 @@ from app.config import OUTPUTS_DIR, WORKSPACE_DIR
 from app.schemas import StoryboardDraft, VideoRecord
 
 LIBRARY_INDEX = OUTPUTS_DIR / "library.json"
+_WORKSPACE_TTL_SEC = 6 * 3600
 
 
 @dataclass
@@ -39,24 +42,28 @@ class JobState:
                 pass
 
 
-class JobStore:
-    """Registry of active and recent studio jobs plus persisted output library."""
-
-    def __init__(self) -> None:
-        self._jobs: dict[str, JobState] = {}
-
-    def create_job(self, job_id: str, topic: str, storyboard: StoryboardDraft) -> JobState:
-        ws = WORKSPACE_DIR / job_id
-        ws.mkdir(parents=True, exist_ok=True)
-        job = JobState(job_id=job_id, topic=topic, storyboard=storyboard, workspace_dir=ws)
-        self._jobs[job_id] = job
-        return job
-
-    def get(self, job_id: str) -> Optional[JobState]:
-        return self._jobs.get(job_id)
+_jobs: dict[str, JobState] = {}
 
 
-job_store = JobStore()
+def prune_stale_workspaces() -> None:
+    """Remove expired temporary workspace directories older than 6 hours."""
+    cutoff = time.time() - _WORKSPACE_TTL_SEC
+    for entry in WORKSPACE_DIR.iterdir():
+        if entry.is_dir() and entry.name != "uploads" and entry.stat().st_mtime < cutoff:
+            shutil.rmtree(entry, ignore_errors=True)
+
+
+def create_job(job_id: str, topic: str, storyboard: StoryboardDraft) -> JobState:
+    prune_stale_workspaces()
+    ws = WORKSPACE_DIR / job_id
+    ws.mkdir(parents=True, exist_ok=True)
+    job = JobState(job_id=job_id, topic=topic, storyboard=storyboard, workspace_dir=ws)
+    _jobs[job_id] = job
+    return job
+
+
+def get_job(job_id: str) -> Optional[JobState]:
+    return _jobs.get(job_id)
 
 
 def load_library() -> list[VideoRecord]:
@@ -66,9 +73,7 @@ def load_library() -> list[VideoRecord]:
     try:
         raw = json.loads(LIBRARY_INDEX.read_text(encoding="utf-8"))
         records = [VideoRecord.model_validate(item) for item in raw]
-        # Drop stale entries whose MP4 was deleted manually
-        valid = [r for r in records if (OUTPUTS_DIR / f"{r.id}.mp4").exists()]
-        return valid
+        return [r for r in records if (OUTPUTS_DIR / f"{r.id}.mp4").exists()]
     except Exception:
         return []
 

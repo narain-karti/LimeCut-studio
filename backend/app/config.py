@@ -33,22 +33,16 @@ for _directory in (
     _directory.mkdir(parents=True, exist_ok=True)
 
 
-class Settings:
-    """Environment-backed runtime settings (API keys stay server-side only)."""
-
-    gemini_api_key: str = os.getenv("GEMINI_API_KEY", "").strip()
-    pollinations_api_key: str = os.getenv("POLLINATIONS_API_KEY", "").strip()
-    pexels_api_key: str = os.getenv("PEXELS_API_KEY", "").strip()
-    pixabay_api_key: str = os.getenv("PIXABAY_API_KEY", "").strip()
-    jamendo_client_id: str = os.getenv("JAMENDO_CLIENT_ID", "").strip()
-    cors_origins: list[str] = [
-        o.strip()
-        for o in os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
-        if o.strip()
-    ]
-
-
-settings = Settings()
+GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
+POLLINATIONS_API_KEY: str = os.getenv("POLLINATIONS_API_KEY", "").strip()
+PEXELS_API_KEY: str = os.getenv("PEXELS_API_KEY", "").strip()
+PIXABAY_API_KEY: str = os.getenv("PIXABAY_API_KEY", "").strip()
+JAMENDO_CLIENT_ID: str = os.getenv("JAMENDO_CLIENT_ID", "").strip()
+CORS_ORIGINS: list[str] = [
+    o.strip()
+    for o in os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
+    if o.strip()
+]
 
 ASPECT_DIMENSIONS: dict[str, tuple[int, int]] = {
     "16:9": (1280, 720),
@@ -79,14 +73,15 @@ def get_health_status() -> dict:
     ffmpeg_ok = shutil.which("ffmpeg") is not None and shutil.which("ffprobe") is not None
     bgm_files = list(BGM_DIR.glob("*.mp3"))
     font_ok = (FONTS_DIR / "PlusJakartaSans-Bold.ttf").exists()
+    llm_ok = bool(GEMINI_API_KEY or POLLINATIONS_API_KEY)
     return {
-        "status": "ready" if (settings.gemini_api_key and ffmpeg_ok) else "degraded",
+        "status": "ready" if (llm_ok and ffmpeg_ok) else "degraded",
         "services": {
-            "gemini": bool(settings.gemini_api_key),
-            "pollinations": bool(settings.pollinations_api_key),
-            "pexels": bool(settings.pexels_api_key),
-            "pixabay": bool(settings.pixabay_api_key),
-            "jamendo": bool(settings.jamendo_client_id),
+            "gemini": bool(GEMINI_API_KEY),
+            "pollinations": bool(POLLINATIONS_API_KEY),
+            "pexels": bool(PEXELS_API_KEY),
+            "pixabay": bool(PIXABAY_API_KEY),
+            "jamendo": bool(JAMENDO_CLIENT_ID),
             "edge_tts": True,
             "ffmpeg": ffmpeg_ok,
             "bundled_bgm": len(bgm_files) > 0,

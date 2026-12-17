@@ -13,7 +13,7 @@ from typing import Optional
 import httpx
 from PIL import Image
 
-from app.config import ASPECT_DIMENSIONS, CACHE_DIR, settings
+from app.config import ASPECT_DIMENSIONS, CACHE_DIR, PEXELS_API_KEY, PIXABAY_API_KEY, POLLINATIONS_API_KEY
 from app.image_prep import create_fallback_card, prepare_scene_image
 from app.schemas import AspectRatio, MediaType
 
@@ -56,9 +56,7 @@ async def _fetch_pollinations_image(
         f"https://gen.pollinations.ai/image/{encoded}"
         f"?model=flux&width={width}&height={height}&seed={seed}&nologo=true"
     )
-    headers = {}
-    if settings.pollinations_api_key:
-        headers["Authorization"] = f"Bearer {settings.pollinations_api_key}"
+    headers = {"Authorization": f"Bearer {POLLINATIONS_API_KEY}"} if POLLINATIONS_API_KEY else {}
 
     timeout = httpx.Timeout(35.0, connect=8.0)
     async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
@@ -76,126 +74,69 @@ async def _fetch_pollinations_image(
     return False
 
 
-async def _search_pexels_video(query: str, aspect: AspectRatio) -> Optional[tuple[str, str]]:
-    if not settings.pexels_api_key:
-        return None
-    orientation = "portrait" if aspect == "9:16" else "landscape"
-    cache_key = f"pexels_vid:{orientation}:{query.lower().strip()}"
+async def _search_stock(
+    provider: str,
+    kind: MediaType,
+    query: str,
+    aspect: AspectRatio,
+) -> Optional[tuple[str, str]]:
+    """Unified cached stock media lookup for Pexels and Pixabay (video or photo)."""
+    is_portrait = aspect == "9:16"
+    cache_key = f"{provider}_{kind}:{aspect}:{query.lower().strip()}"
     cached = _read_cache(cache_key)
     if cached:
         return cached["url"], cached["attr"]
 
-    headers = {"Authorization": settings.pexels_api_key}
-    params = {"query": query, "orientation": orientation, "per_page": 5, "size": "medium"}
+    result: Optional[tuple[str, str]] = None
     async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=6.0)) as client:
-        resp = await client.get("https://api.pexels.com/videos/search", headers=headers, params=params)
-        if resp.status_code != 200:
-            return None
-        videos = resp.json().get("videos", [])
+        if provider == "pexels" and PEXELS_API_KEY:
+            orient = "portrait" if is_portrait else "landscape"
+            endpoint = "https://api.pexels.com/videos/search" if kind == "video" else "https://api.pexels.com/v1/search"
+            params = {"query": query, "orientation": orient, "per_page": 5}
+            if kind == "video":
+                params["size"] = "medium"
+            resp = await client.get(endpoint, headers={"Authorization": PEXELS_API_KEY}, params=params)
+            if resp.status_code == 200:
+                data = resp.json()
+                if kind == "video":
+                    for vid in data.get("videos", []):
+                        files = [f for f in vid.get("video_files", []) if f.get("file_type") == "video/mp4" and f.get("link")]
+                        if files:
+                            files.sort(key=lambda f: f.get("width", 0))
+                            chosen = next((f for f in files if (f.get("width") or 0) >= 720 or (f.get("height") or 0) >= 720), files[-1])
+                            result = (chosen["link"], f"Video: {vid.get('user', {}).get('name', 'Pexels Creator')} via Pexels")
+                            break
+                elif data.get("photos"):
+                    p = data["photos"][0]
+                    url = p.get("src", {}).get("large2x") or p.get("src", {}).get("large")
+                    if url:
+                        result = (url, f"Photo: {p.get('photographer', 'Pexels Creator')} via Pexels")
 
-    for vid in videos:
-        files = [f for f in vid.get("video_files", []) if f.get("file_type") == "video/mp4" and f.get("link")]
-        if not files:
-            continue
-        # Pick smallest file that is still >= 720px wide/tall for fast downloads
-        files.sort(key=lambda f: f.get("width", 0))
-        chosen = next((f for f in files if (f.get("width") or 0) >= 720 or (f.get("height") or 0) >= 720), files[-1])
-        author = vid.get("user", {}).get("name", "Pexels Creator")
-        attr = f"Video: {author} via Pexels"
-        _write_cache(cache_key, {"url": chosen["link"], "attr": attr})
-        return chosen["link"], attr
-    return None
+        elif provider == "pixabay" and PIXABAY_API_KEY:
+            endpoint = "https://pixabay.com/api/videos/" if kind == "video" else "https://pixabay.com/api/"
+            params: dict[str, str | int] = {"key": PIXABAY_API_KEY, "q": query[:95], "per_page": 6, "safesearch": "true"}
+            if kind == "image":
+                params["image_type"] = "photo"
+                params["orientation"] = "vertical" if is_portrait else "horizontal"
+            resp = await client.get(endpoint, params=params)
+            if resp.status_code == 200:
+                hits = resp.json().get("hits", [])
+                if kind == "video":
+                    for hit in hits:
+                        vids = hit.get("videos", {})
+                        cand = next((vids[t] for t in ("medium", "large", "small") if vids.get(t, {}).get("url")), None)
+                        if cand:
+                            result = (cand["url"], f"Video: {hit.get('user', 'Pixabay Creator')} via Pixabay")
+                            break
+                elif hits:
+                    hit = hits[0]
+                    url = hit.get("largeImageURL") or hit.get("webformatURL")
+                    if url:
+                        result = (url, f"Photo: {hit.get('user', 'Pixabay Creator')} via Pixabay")
 
-
-async def _search_pexels_photo(query: str, aspect: AspectRatio) -> Optional[tuple[str, str]]:
-    if not settings.pexels_api_key:
-        return None
-    orientation = "portrait" if aspect == "9:16" else "landscape"
-    cache_key = f"pexels_img:{orientation}:{query.lower().strip()}"
-    cached = _read_cache(cache_key)
-    if cached:
-        return cached["url"], cached["attr"]
-
-    headers = {"Authorization": settings.pexels_api_key}
-    params = {"query": query, "orientation": orientation, "per_page": 5}
-    async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=6.0)) as client:
-        resp = await client.get("https://api.pexels.com/v1/search", headers=headers, params=params)
-        if resp.status_code != 200:
-            return None
-        photos = resp.json().get("photos", [])
-
-    if photos:
-        p = photos[0]
-        url = p.get("src", {}).get("large2x") or p.get("src", {}).get("large")
-        if url:
-            attr = f"Photo: {p.get('photographer', 'Pexels Creator')} via Pexels"
-            _write_cache(cache_key, {"url": url, "attr": attr})
-            return url, attr
-    return None
-
-
-async def _search_pixabay_video(query: str, aspect: AspectRatio) -> Optional[tuple[str, str]]:
-    if not settings.pixabay_api_key:
-        return None
-    cache_key = f"pixabay_vid:{aspect}:{query.lower().strip()}"
-    cached = _read_cache(cache_key)
-    if cached:
-        return cached["url"], cached["attr"]
-
-    params = {
-        "key": settings.pixabay_api_key,
-        "q": query[:95],
-        "per_page": 8,
-        "safesearch": "true",
-    }
-    async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=6.0)) as client:
-        resp = await client.get("https://pixabay.com/api/videos/", params=params)
-        if resp.status_code != 200:
-            return None
-        hits = resp.json().get("hits", [])
-
-    for hit in hits:
-        vids = hit.get("videos", {})
-        for tier in ("medium", "large", "small"):
-            cand = vids.get(tier)
-            if cand and cand.get("url"):
-                attr = f"Video: {hit.get('user', 'Pixabay Creator')} via Pixabay"
-                _write_cache(cache_key, {"url": cand["url"], "attr": attr})
-                return cand["url"], attr
-    return None
-
-
-async def _search_pixabay_photo(query: str, aspect: AspectRatio) -> Optional[tuple[str, str]]:
-    if not settings.pixabay_api_key:
-        return None
-    orientation = "vertical" if aspect == "9:16" else "horizontal"
-    cache_key = f"pixabay_img:{orientation}:{query.lower().strip()}"
-    cached = _read_cache(cache_key)
-    if cached:
-        return cached["url"], cached["attr"]
-
-    params = {
-        "key": settings.pixabay_api_key,
-        "q": query[:95],
-        "image_type": "photo",
-        "orientation": orientation,
-        "per_page": 5,
-        "safesearch": "true",
-    }
-    async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=6.0)) as client:
-        resp = await client.get("https://pixabay.com/api/", params=params)
-        if resp.status_code != 200:
-            return None
-        hits = resp.json().get("hits", [])
-
-    if hits:
-        hit = hits[0]
-        url = hit.get("largeImageURL") or hit.get("webformatURL")
-        if url:
-            attr = f"Photo: {hit.get('user', 'Pixabay Creator')} via Pixabay"
-            _write_cache(cache_key, {"url": url, "attr": attr})
-            return url, attr
-    return None
+    if result:
+        _write_cache(cache_key, {"url": result[0], "attr": result[1]})
+    return result
 
 
 async def _download_file(url: str, dest: Path, expected_prefix: str) -> bool:
@@ -221,19 +162,15 @@ async def fetch_scene_visual(
     out_dir: Path,
     seed_offset: int = 0,
 ) -> tuple[Path, bool, str]:
-    """Fetch and prepare a scene's visual (image or video) with automatic fallback cascade.
-
-    Returns (prepared_asset_path, is_video, attribution_label).
-    """
+    """Fetch and prepare a scene's visual (image or video) with automatic fallback cascade."""
     out_dir.mkdir(parents=True, exist_ok=True)
     tw, th = ASPECT_DIMENSIONS[aspect_ratio]
     seed_base = int(hashlib.md5(f"{visual_prompt}:{scene_number}".encode()).hexdigest()[:6], 16)
     seed = seed_base + seed_offset
 
-    # 1. Stock Video branch
     if media_type == "video":
-        found = await _search_pexels_video(stock_query, aspect_ratio) or await _search_pixabay_video(
-            stock_query, aspect_ratio
+        found = await _search_stock("pexels", "video", stock_query, aspect_ratio) or await _search_stock(
+            "pixabay", "video", stock_query, aspect_ratio
         )
         if found:
             vid_url, attr = found
@@ -241,7 +178,6 @@ async def fetch_scene_visual(
             if await _download_file(vid_url, raw_vid, "video/"):
                 return raw_vid, True, attr
 
-    # 2. Pollinations AI Image branch (primary for image scenes, or fallback if stock video missing)
     full_prompt = f"{visual_prompt}. {visual_style_guide}".strip(" .")
     raw_img = out_dir / f"scene_{scene_number}_raw.jpg"
     prep_img = out_dir / f"scene_{scene_number}_prep.jpg"
@@ -250,9 +186,8 @@ async def fetch_scene_visual(
         prepare_scene_image(raw_img, prep_img, (tw, th))
         return prep_img, False, "Visual: Pollinations AI (Flux)"
 
-    # 3. Stock Photo fallback (Pexels -> Pixabay)
-    photo_found = await _search_pexels_photo(stock_query, aspect_ratio) or await _search_pixabay_photo(
-        stock_query, aspect_ratio
+    photo_found = await _search_stock("pexels", "image", stock_query, aspect_ratio) or await _search_stock(
+        "pixabay", "image", stock_query, aspect_ratio
     )
     if photo_found:
         img_url, attr = photo_found
@@ -260,6 +195,5 @@ async def fetch_scene_visual(
             prepare_scene_image(raw_img, prep_img, (tw, th))
             return prep_img, False, attr
 
-    # 4. Offline-safe studio fallback card
     create_fallback_card(prep_img, (tw, th), scene_number, stock_query)
     return prep_img, False, "Visual: LimeCut Fallback Frame"

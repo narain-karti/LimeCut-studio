@@ -1,31 +1,43 @@
+import { useEffect } from 'react';
 import { Download, FileText, Trash2, X } from 'lucide-react';
+import { mediaUrl } from '../api';
 import { LimeArrowPill } from './Buttons';
 
 export function GalleryModal({ video, isUserRender, onClose, onDelete }) {
+  useEffect(() => {
+    if (!video) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [video, onClose]);
+
   if (!video) return null;
   const isVertical = video.aspect_ratio === '9:16';
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="bg-[#2B2B2B] text-white rounded-[28px] max-w-5xl w-full max-h-[90vh] overflow-y-auto border border-white/15 p-6 sm:p-8"
+        className="bg-[#2B2B2B] text-white rounded-[24px] sm:rounded-[28px] max-w-5xl w-full max-h-[92vh] overflow-y-auto border border-white/15 p-5 sm:p-8"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 pb-4 border-b border-white/10">
-          <div>
+          <div className="min-w-0">
             <span className="font-mono-tech text-[11px] text-[#C1F261] uppercase">
               {video.aspect_ratio} · {video.duration}s · {video.motion_preset.replace('_', ' ')}
             </span>
-            <h3 className="text-xl sm:text-2xl font-bold mt-1">{video.title}</h3>
+            <h3 className="text-lg sm:text-2xl font-bold mt-1">{video.title}</h3>
             <p className="text-xs text-[#9CA0A6] mt-1">{video.topic}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+            className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer shrink-0"
+            aria-label="Close modal"
           >
             <X className="w-4 h-4" />
           </button>
@@ -34,12 +46,12 @@ export function GalleryModal({ video, isUserRender, onClose, onDelete }) {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-6">
           <div className="lg:col-span-7 flex justify-center bg-black rounded-2xl overflow-hidden border border-white/10">
             <video
-              src={video.video_url}
-              poster={video.poster_url}
+              src={mediaUrl(video.video_url)}
+              poster={mediaUrl(video.poster_url)}
               controls
               autoPlay
               playsInline
-              className={isVertical ? 'max-h-[460px] w-auto' : 'w-full h-auto'}
+              className={isVertical ? 'max-h-[460px] w-auto max-w-full' : 'w-full h-auto'}
             />
           </div>
 
@@ -48,7 +60,7 @@ export function GalleryModal({ video, isUserRender, onClose, onDelete }) {
               <div className="rounded-2xl bg-white/5 p-3.5 text-xs space-y-1.5">
                 <div>
                   <span className="text-[#9CA0A6]">Voice:</span>{' '}
-                  <span className="font-medium">{video.voice}</span>
+                  <span className="font-medium break-all">{video.voice}</span>
                 </div>
                 <div>
                   <span className="text-[#9CA0A6]">BGM Mood:</span>{' '}
@@ -78,7 +90,7 @@ export function GalleryModal({ video, isUserRender, onClose, onDelete }) {
             </div>
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
-              <a href={`/api/videos/${video.id}/download`} download>
+              <a href={mediaUrl(`/api/videos/${video.id}/download`)} download>
                 <LimeArrowPill>
                   <span className="inline-flex items-center gap-1.5">
                     <Download className="w-4 h-4" /> MP4
@@ -87,9 +99,9 @@ export function GalleryModal({ video, isUserRender, onClose, onDelete }) {
               </a>
               {video.srt_url && (
                 <a
-                  href={`/api/videos/${video.id}/captions.srt`}
+                  href={mediaUrl(`/api/videos/${video.id}/captions.srt`)}
                   download
-                  className="inline-flex items-center gap-1.5 text-xs px-4 py-2.5 rounded-full border border-white/20 hover:border-[#C1F261]"
+                  className="inline-flex items-center gap-1.5 text-xs px-4 py-2.5 rounded-full border border-white/20 hover:border-white"
                 >
                   <FileText className="w-3.5 h-3.5" /> .SRT
                 </a>

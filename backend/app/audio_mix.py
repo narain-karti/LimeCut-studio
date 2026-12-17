@@ -1,4 +1,4 @@
-"""BGM resolution, optional Jamendo search, transition SFX bus, and FFmpeg audio mastering."""
+"""BGM resolution, optional Jamendo search, shared timed audio mixer, and FFmpeg mastering."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Optional
 
 import httpx
 
-from app.config import BGM_CATALOG, BGM_DIR, SFX_DIR, settings
+from app.config import BGM_CATALOG, BGM_DIR, JAMENDO_CLIENT_ID, SFX_DIR
 
 
 def list_local_bgm() -> list[dict[str, str]]:
@@ -25,10 +25,10 @@ def list_local_bgm() -> list[dict[str, str]]:
 
 async def search_jamendo_tracks(query: str, limit: int = 8) -> list[dict]:
     """Search Jamendo Creative Commons tracks that permit direct MP3 download."""
-    if not settings.jamendo_client_id:
+    if not JAMENDO_CLIENT_ID:
         return []
     params = {
-        "client_id": settings.jamendo_client_id,
+        "client_id": JAMENDO_CLIENT_ID,
         "format": "json",
         "limit": limit,
         "search": query,
@@ -85,35 +85,35 @@ async def resolve_bgm_file(
     if candidate.exists():
         return candidate, None
 
-    # Fallback to any bundled MP3 if mood name is missing
     for mp3 in sorted(BGM_DIR.glob("*.mp3")):
         return mp3, None
     return None, None
 
 
-def build_sfx_bus(
-    cut_timestamps: list[float],
+def mix_timed_tracks(
+    entries: list[tuple[Path, float, float]],
     total_duration: float,
-    sfx_enabled: bool,
     out_wav: Path,
-) -> Optional[Path]:
-    """Generate a single stereo WAV containing soft transition whooshes at scene cuts."""
-    whoosh = SFX_DIR / "whoosh.wav"
-    valid_cuts = [t for t in cut_timestamps if 0.25 < t < total_duration - 0.35]
-    if not sfx_enabled or not whoosh.exists() or not valid_cuts:
-        return None
-
+) -> Path:
+    """Place (audio_path, start_seconds, gain) clips on a stereo timeline WAV via FFmpeg."""
     inputs = ["-f", "lavfi", "-t", f"{total_duration:.3f}", "-i", "anullsrc=r=44100:cl=stereo"]
     filters: list[str] = []
     mix_labels = ["[0:a]"]
 
-    for idx, ts in enumerate(valid_cuts, start=1):
-        inputs.extend(["-i", str(whoosh)])
-        delay_ms = max(0, int(round((ts - 0.18) * 1000)))
-        filters.append(f"[{idx}:a]adelay={delay_ms}|{delay_ms},volume=0.38[sfx{idx}]")
-        mix_labels.append(f"[sfx{idx}]")
+    for idx, (audio_path, start_sec, gain) in enumerate(entries, start=1):
+        inputs.extend(["-i", str(audio_path)])
+        delay_ms = max(0, int(round(start_sec * 1000)))
+        vol = f",volume={gain:.3f}" if gain != 1.0 else ""
+        filters.append(
+            f"[{idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,"
+            f"adelay={delay_ms}|{delay_ms}{vol}[t{idx}]"
+        )
+        mix_labels.append(f"[t{idx}]")
 
-    filter_complex = ";".join(filters) + f";{''.join(mix_labels)}amix=inputs={len(mix_labels)}:duration=first:normalize=0[out]"
+    filter_complex = (
+        ";".join(filters)
+        + f";{''.join(mix_labels)}amix=inputs={len(mix_labels)}:duration=first:normalize=0[out]"
+    )
     subprocess.run(
         [
             "ffmpeg",
@@ -134,6 +134,24 @@ def build_sfx_bus(
         stderr=subprocess.DEVNULL,
     )
     return out_wav
+
+
+def build_sfx_bus(
+    cut_timestamps: list[float],
+    total_duration: float,
+    sfx_enabled: bool,
+    out_wav: Path,
+) -> Optional[Path]:
+    """Generate a stereo WAV containing soft transition whooshes at scene cuts."""
+    whoosh = SFX_DIR / "whoosh.wav"
+    valid_cuts = [t for t in cut_timestamps if 0.25 < t < total_duration - 0.35]
+    if not sfx_enabled or not whoosh.exists() or not valid_cuts:
+        return None
+    return mix_timed_tracks(
+        [(whoosh, max(0.0, ts - 0.18), 0.38) for ts in valid_cuts],
+        total_duration,
+        out_wav,
+    )
 
 
 def master_video_audio(

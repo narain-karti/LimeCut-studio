@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image
 from moviepy import VideoClip, VideoFileClip, concatenate_videoclips, vfx
 
-from app.audio_mix import build_sfx_bus, master_video_audio
+from app.audio_mix import build_sfx_bus, master_video_audio, mix_timed_tracks
 from app.config import ASPECT_DIMENSIONS
 from app.image_prep import extract_poster_frame
 from app.motion_fx import (
@@ -222,52 +222,6 @@ def _make_scene_clip(
     return clip
 
 
-def _build_narration_wav(
-    scene_assets: list[PreparedSceneAsset],
-    scene_offsets: list[float],
-    total_duration: float,
-    out_wav: Path,
-) -> Path:
-    """Place each scene's narration MP3 at its exact timeline offset using FFmpeg."""
-    inputs = ["-f", "lavfi", "-t", f"{total_duration:.3f}", "-i", "anullsrc=r=44100:cl=stereo"]
-    filters: list[str] = []
-    mix_labels = ["[0:a]"]
-
-    for idx, (asset, offset) in enumerate(zip(scene_assets, scene_offsets), start=1):
-        inputs.extend(["-i", str(asset.audio_path)])
-        delay_ms = max(0, int(round(offset * 1000)))
-        filters.append(
-            f"[{idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,"
-            f"adelay={delay_ms}|{delay_ms}[vo{idx}]"
-        )
-        mix_labels.append(f"[vo{idx}]")
-
-    filter_complex = (
-        ";".join(filters)
-        + f";{''.join(mix_labels)}amix=inputs={len(mix_labels)}:duration=first:normalize=0[out]"
-    )
-    subprocess.run(
-        [
-            "ffmpeg",
-            "-y",
-            *inputs,
-            "-filter_complex",
-            filter_complex,
-            "-map",
-            "[out]",
-            "-ar",
-            "44100",
-            "-ac",
-            "2",
-            str(out_wav),
-        ],
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    return out_wav
-
-
 def compile_video(
     storyboard: StoryboardDraft,
     scene_assets: list[PreparedSceneAsset],
@@ -453,7 +407,11 @@ def compile_video(
             progress_cb("Mastering voiceover, ducked BGM, and transition SFX...")
 
         narration_wav = workspace_dir / "narration_full.wav"
-        _build_narration_wav(scene_assets, scene_offsets, total_duration, narration_wav)
+        mix_timed_tracks(
+            [(a.audio_path, off, 1.0) for a, off in zip(scene_assets, scene_offsets)],
+            total_duration,
+            narration_wav,
+        )
 
         sfx_wav = build_sfx_bus(
             cut_timestamps=scene_offsets[1:],

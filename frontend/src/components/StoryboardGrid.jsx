@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, Image as ImageIcon, RefreshCw, Sparkles, Video, Volume2 } from 'lucide-react';
-import { api } from '../api';
+import { api, mediaUrl } from '../api';
+import { playClickSound, playHoverSound } from '../sound';
 import { LimeArrowPill } from './Buttons';
 
 export function StoryboardGrid({
@@ -64,7 +65,7 @@ export function StoryboardGrid({
         ...p,
         [scene.scene_number]: {
           ...(p[scene.scene_number] || {}),
-          visualUrl: res.url,
+          visualUrl: mediaUrl(res.url),
           isVideo: res.is_video,
           attribution: res.attribution,
           seedOffset: nextSeed,
@@ -91,7 +92,7 @@ export function StoryboardGrid({
         ...p,
         [scene.scene_number]: {
           ...(p[scene.scene_number] || {}),
-          audioUrl: res.url,
+          audioUrl: mediaUrl(res.url),
           duration: res.duration,
         },
       }));
@@ -136,7 +137,7 @@ export function StoryboardGrid({
           <div
             className={`px-3.5 py-1.5 rounded-full text-xs font-mono-tech font-medium border ${
               estSeconds >= 15 && estSeconds <= 32
-                ? 'bg-[#F1FCDB] border-[#C1F261] text-[#0E0F0E]'
+                ? 'bg-[#F2F4F7] border-[#D7DCE2] text-[#0E0F0E]'
                 : 'bg-amber-50 border-amber-200 text-amber-800'
             }`}
           >
@@ -259,7 +260,7 @@ export function StoryboardGrid({
                         className="w-full rounded-xl bg-white border border-[#E6E8EC] px-3 py-1.5 text-xs"
                       />
                     </div>
-                    <div className="grid grid-cols-3 gap-1.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
                       <input
                         type="text"
                         value={scene.chapter_label || ''}
@@ -292,7 +293,11 @@ export function StoryboardGrid({
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => handlePreviewVisual(scene)}
+                    onMouseEnter={playHoverSound}
+                    onClick={() => {
+                      playClickSound();
+                      handlePreviewVisual(scene);
+                    }}
                     disabled={visBusy || !jobId}
                     className="inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-1.5 rounded-full bg-white border border-[#E6E8EC] hover:border-[#0E0F0E] cursor-pointer disabled:opacity-50"
                   >
@@ -301,7 +306,11 @@ export function StoryboardGrid({
                   </button>
                   <button
                     type="button"
-                    onClick={() => handlePreviewAudio(scene)}
+                    onMouseEnter={playHoverSound}
+                    onClick={() => {
+                      playClickSound();
+                      handlePreviewAudio(scene);
+                    }}
                     disabled={audBusy || !jobId}
                     className="inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-1.5 rounded-full bg-white border border-[#E6E8EC] hover:border-[#0E0F0E] cursor-pointer disabled:opacity-50"
                   >
@@ -309,7 +318,7 @@ export function StoryboardGrid({
                     {audBusy ? 'Synthesizing...' : 'Preview Voice'}
                   </button>
                   {prev.audioUrl && (
-                    <audio controls src={prev.audioUrl} className="h-8 max-w-[210px]" />
+                    <audio controls src={prev.audioUrl} className="h-8 w-full sm:w-auto sm:max-w-[210px]" />
                   )}
                 </div>
 

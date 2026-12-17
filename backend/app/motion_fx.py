@@ -165,14 +165,6 @@ def render_stat_callout_png(
     return out_png
 
 
-def render_progress_bar_png(canvas_width: int, out_png: Path, height: int = 5) -> Path:
-    """Render a solid lime bar strip slid across the bottom edge of the full video."""
-    img = Image.new("RGBA", (canvas_width, height), LIME)
-    out_png.parent.mkdir(parents=True, exist_ok=True)
-    img.save(out_png, format="PNG")
-    return out_png
-
-
 def build_scene_caption_overlays(
     timings: list[WordTiming],
     canvas_size: tuple[int, int],
