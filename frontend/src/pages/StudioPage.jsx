@@ -69,6 +69,7 @@ export function StudioPage({ initialTopic, health, samples = [], onVideoCreated 
   const [options, setOptions] = useState({
     voice: 'en-US-AndrewMultilingualNeural',
     aspect_ratio: '16:9',
+    quality: health?.default_quality || '480p',
     visual_mode: 'hybrid',
     motion_preset: 'kinetic_shorts',
     transition: 'crossfade',
@@ -100,6 +101,12 @@ export function StudioPage({ initialTopic, health, samples = [], onVideoCreated 
   useEffect(() => {
     if (initialTopic) setTopic(initialTopic);
   }, [initialTopic]);
+
+  useEffect(() => {
+    if (health?.default_quality) {
+      setOptions((prev) => ({ ...prev, quality: health.default_quality }));
+    }
+  }, [health?.default_quality]);
 
   useEffect(() => {
     api.voices().then(setVoices).catch(() => {});
@@ -206,8 +213,9 @@ export function StudioPage({ initialTopic, health, samples = [], onVideoCreated 
             setRenderError(ev.message || 'Render failed.');
           }
         },
-        () => {
-          setRenderError((prev) => prev || 'Connection to progress stream closed.');
+        (msg) => {
+          setRenderPhase('error');
+          setRenderError((prev) => prev || msg || 'Connection to progress stream closed.');
         },
       );
     } catch (err) {

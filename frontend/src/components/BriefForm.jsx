@@ -297,6 +297,34 @@ export function BriefForm({
                   <option value="fade_black">Dip to Black</option>
                 </select>
               </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#6D7278] mb-1">
+                  Output Resolution
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {[
+                    { id: '480p', label: '480p Fast (Cloud)' },
+                    { id: '720p', label: '720p HD' },
+                  ].map((q) => (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onMouseEnter={playHoverSound}
+                      onClick={() => {
+                        playClickSound();
+                        setOptions((p) => ({ ...p, quality: q.id }));
+                      }}
+                      className={`py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                        options.quality === q.id
+                          ? 'bg-[#0E0F0E] text-[#C1F261]'
+                          : 'bg-white border border-[#E6E8EC] text-[#6D7278] hover:text-[#0E0F0E]'
+                      }`}
+                    >
+                      {q.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
             {/* Captions, SFX & Style Hint */}

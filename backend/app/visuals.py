@@ -13,9 +13,9 @@ from typing import Optional
 import httpx
 from PIL import Image
 
-from app.config import ASPECT_DIMENSIONS, CACHE_DIR, PEXELS_API_KEY, PIXABAY_API_KEY, POLLINATIONS_API_KEY
+from app.config import CACHE_DIR, PEXELS_API_KEY, PIXABAY_API_KEY, POLLINATIONS_API_KEY, get_target_dimensions
 from app.image_prep import create_fallback_card, prepare_scene_image
-from app.schemas import AspectRatio, MediaType
+from app.schemas import AspectRatio, MediaType, VideoQuality
 
 CACHE_FILE = CACHE_DIR / "media_cache.json"
 CACHE_TTL_SEC = 24 * 3600
@@ -177,10 +177,11 @@ async def fetch_scene_visual(
     scene_number: int,
     out_dir: Path,
     seed_offset: int = 0,
+    quality: VideoQuality = "720p",
 ) -> tuple[Path, bool, str]:
     """Fetch and prepare a scene's visual (image or video) with automatic fallback cascade."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    tw, th = ASPECT_DIMENSIONS[aspect_ratio]
+    tw, th = get_target_dimensions(aspect_ratio, quality)
     seed_base = int(hashlib.md5(f"{visual_prompt}:{scene_number}".encode()).hexdigest()[:6], 16)
     seed = seed_base + seed_offset
 

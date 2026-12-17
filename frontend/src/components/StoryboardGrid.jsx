@@ -59,6 +59,7 @@ export function StoryboardGrid({
         visual_style_guide: storyboard.visual_style_guide,
         media_type: options.visual_mode === 'ai_image' ? 'image' : options.visual_mode === 'stock_video' ? 'video' : scene.media_type,
         aspect_ratio: options.aspect_ratio,
+        quality: options.quality,
         seed_offset: nextSeed,
       });
       setScenePreviews((p) => ({

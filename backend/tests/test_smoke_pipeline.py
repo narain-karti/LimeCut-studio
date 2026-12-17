@@ -169,6 +169,7 @@ def test_compile_hybrid_video_with_motion_fx_and_bgm(tmp_path: Path) -> None:
         scene_assets=assets,
         options=RenderOptions(
             aspect_ratio="16:9",
+            quality="480p",
             motion_preset="kinetic_shorts",
             transition="crossfade",
             captions_enabled=True,
@@ -210,6 +211,6 @@ def test_compile_hybrid_video_with_motion_fx_and_bgm(tmp_path: Path) -> None:
     assert v_stream["codec_name"] == "h264"
     assert v_stream["pix_fmt"] == "yuv420p"
     assert v_stream["r_frame_rate"] == "24/1"
-    assert (v_stream["width"], v_stream["height"]) == (1280, 720)
+    assert (v_stream["width"], v_stream["height"]) == (854, 480)
     assert a_stream["codec_name"] == "aac"
     assert float(info["format"]["duration"]) > 4.0

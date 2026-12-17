@@ -6,6 +6,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 AspectRatio = Literal["16:9", "9:16"]
+VideoQuality = Literal["480p", "720p"]
 VisualMode = Literal["hybrid", "ai_image", "stock_video"]
 MediaType = Literal["image", "video"]
 CameraMotion = Literal["zoom_in", "zoom_out", "pan_left", "pan_right", "static"]
@@ -68,6 +69,7 @@ class RenderOptions(BaseModel):
 
     voice: str = "en-US-AndrewMultilingualNeural"
     aspect_ratio: AspectRatio = "16:9"
+    quality: VideoQuality = "720p"
     visual_mode: VisualMode = "hybrid"
     motion_preset: MotionPreset = "kinetic_shorts"
     transition: TransitionStyle = "crossfade"
@@ -95,6 +97,7 @@ class ScenePreviewVisualRequest(BaseModel):
     visual_style_guide: str = ""
     media_type: MediaType = "image"
     aspect_ratio: AspectRatio = "16:9"
+    quality: VideoQuality = "480p"
     seed_offset: int = 0
 
 

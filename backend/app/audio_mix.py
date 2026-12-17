@@ -1,4 +1,4 @@
-"""BGM resolution, optional Jamendo search, shared timed audio mixer, and FFmpeg mastering."""
+"""BGM resolution, optional Jamendo search, shared timed audio mixer, and low-RAM FFmpeg mastering."""
 
 from __future__ import annotations
 
@@ -9,6 +9,14 @@ from typing import Optional
 import httpx
 
 from app.config import BGM_CATALOG, BGM_DIR, JAMENDO_CLIENT_ID, SFX_DIR
+
+
+def _run_ffmpeg(cmd: list[str], context: str) -> None:
+    try:
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    except subprocess.CalledProcessError as exc:
+        err_tail = (exc.stderr or b"").decode(errors="ignore").strip()[-400:]
+        raise RuntimeError(f"{context}: {err_tail or exc}") from exc
 
 
 def list_local_bgm() -> list[dict[str, str]]:
@@ -114,7 +122,7 @@ def mix_timed_tracks(
         ";".join(filters)
         + f";{''.join(mix_labels)}amix=inputs={len(mix_labels)}:duration=first:normalize=0[out]"
     )
-    subprocess.run(
+    _run_ffmpeg(
         [
             "ffmpeg",
             "-y",
@@ -129,9 +137,7 @@ def mix_timed_tracks(
             "2",
             str(out_wav),
         ],
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        "FFmpeg audio timeline mix failed",
     )
     return out_wav
 
@@ -154,6 +160,64 @@ def build_sfx_bus(
     )
 
 
+def _master_audio_m4a(
+    narration_wav: Path,
+    bgm_path: Optional[Path],
+    sfx_wav: Optional[Path],
+    total_duration: float,
+    bgm_volume: float,
+    out_m4a: Path,
+) -> Path:
+    """Master narration + sidechain-ducked BGM + SFX + loudnorm separately to minimize peak RAM."""
+    fade_out_start = max(0.5, total_duration - 1.4)
+    cmd = ["ffmpeg", "-y", "-i", str(narration_wav)]
+    filter_parts: list[str] = []
+    mix_inputs: list[str] = []
+
+    next_idx = 1
+    bgm_idx = -1
+    if bgm_path and bgm_volume > 0.0:
+        cmd.extend(["-stream_loop", "-1", "-i", str(bgm_path)])
+        bgm_idx = next_idx
+        next_idx += 1
+
+    sfx_idx = -1
+    if sfx_wav and sfx_wav.exists():
+        cmd.extend(["-i", str(sfx_wav)])
+        sfx_idx = next_idx
+
+    if bgm_idx != -1:
+        filter_parts.append(
+            f"[{bgm_idx}:a]atrim=0:{total_duration:.3f},asetpts=PTS-STARTPTS,"
+            f"afade=t=in:st=0:d=0.7,afade=t=out:st={fade_out_start:.3f}:d=1.4,"
+            f"volume={bgm_volume:.3f}[bgm_pre]"
+        )
+        filter_parts.append("[0:a]aformat=sample_rates=44100:channel_layouts=stereo,asplit=2[vo_sc][vo_mix]")
+        filter_parts.append(
+            "[bgm_pre][vo_sc]sidechaincompress=threshold=0.025:ratio=5.5:attack=65:release=420[bgm_duck]"
+        )
+        mix_inputs.extend(["[vo_mix]", "[bgm_duck]"])
+        if sfx_idx != -1:
+            mix_inputs.append(f"[{sfx_idx}:a]")
+    else:
+        filter_parts.append("[0:a]aformat=sample_rates=44100:channel_layouts=stereo[vo_mix]")
+        mix_inputs.append("[vo_mix]")
+        if sfx_idx != -1:
+            mix_inputs.append(f"[{sfx_idx}:a]")
+
+    if len(mix_inputs) > 1:
+        filter_parts.append(
+            f"{''.join(mix_inputs)}amix=inputs={len(mix_inputs)}:duration=first:dropout_transition=0:normalize=0,"
+            "loudnorm=I=-16:TP=-1.5:LRA=11[aout]"
+        )
+    else:
+        filter_parts.append(f"{mix_inputs[0]}loudnorm=I=-16:TP=-1.5:LRA=11[aout]")
+
+    cmd.extend(["-filter_complex", ";".join(filter_parts), "-map", "[aout]", "-c:a", "aac", "-b:a", "192k", str(out_m4a)])
+    _run_ffmpeg(cmd, "FFmpeg audio mastering failed")
+    return out_m4a
+
+
 def assemble_scenes_and_master(
     scene_mp4s: list[Path],
     scene_durations: list[float],
@@ -168,135 +232,102 @@ def assemble_scenes_and_master(
     bgm_volume: float,
     final_mp4: Path,
 ) -> Path:
-    """Concatenate/xfade per-scene MP4s, overlay progress bar, and master ducked BGM + SFX in one FFmpeg pass."""
+    """Master audio separately, then xfade/concat scenes and mux with minimal encoder RAM."""
     final_mp4.parent.mkdir(parents=True, exist_ok=True)
     tw, th = target_size
-    fade_out_start = max(0.5, total_duration - 1.4)
+    bar_h = max(3, int(round(5 * min(tw, th) / 720.0)))
 
-    cmd = ["ffmpeg", "-y"]
-    for p in scene_mp4s:
-        cmd.extend(["-i", str(p)])
-
-    n_vid = len(scene_mp4s)
-    vo_idx = n_vid
-    cmd.extend(["-i", str(narration_wav)])
-    next_idx = vo_idx + 1
-
-    bar_idx = -1
-    if show_progress_bar:
-        cmd.extend(["-f", "lavfi", "-i", f"color=c=0xC1F261:s={tw}x5:r=24:d={total_duration:.3f}"])
-        bar_idx = next_idx
-        next_idx += 1
-
-    bgm_idx = -1
-    if bgm_path and bgm_volume > 0.0:
-        cmd.extend(["-stream_loop", "-1", "-i", str(bgm_path)])
-        bgm_idx = next_idx
-        next_idx += 1
-
-    sfx_idx = -1
-    if sfx_wav and sfx_wav.exists():
-        cmd.extend(["-i", str(sfx_wav)])
-        sfx_idx = next_idx
-        next_idx += 1
-
-    filter_parts: list[str] = []
-
-    # 1. Video concat / xfade chain
-    if n_vid == 1:
-        v_label = "[0:v]"
-    elif overlap > 0:
-        xfade_name = {"crossfade": "fade", "slide": "slideleft"}.get(transition, "fade")
-        prev = "[0:v]"
-        offset = scene_durations[0] - overlap
-        for i in range(1, n_vid):
-            out_lbl = f"[vx{i}]" if i < n_vid - 1 else "[vcat]"
-            filter_parts.append(
-                f"{prev}[{i}:v]xfade=transition={xfade_name}:duration={overlap:.3f}:offset={max(0.0, offset):.3f}{out_lbl}"
-            )
-            prev = out_lbl
-            offset += scene_durations[i] - overlap
-        v_label = "[vcat]"
-    else:
-        concat_in = "".join(f"[{i}:v]" for i in range(n_vid))
-        filter_parts.append(f"{concat_in}concat=n={n_vid}:v=1:a=0[vcat]")
-        v_label = "[vcat]"
-
-    if bar_idx != -1:
-        filter_parts.append(
-            f"{v_label}[{bar_idx}:v]overlay=x='-w+w*(t/{max(total_duration, 0.01):.3f})':y=H-5:shortest=1[vout]"
-        )
-        v_map = "[vout]"
-    else:
-        if v_label == "[0:v]":
-            v_map = "0:v:0"
-        else:
-            v_map = v_label
-
-    # 2. Audio mastering (voiceover + sidechain-ducked BGM + SFX + loudnorm)
-    mix_inputs: list[str] = []
-    if bgm_idx != -1:
-        filter_parts.append(
-            f"[{bgm_idx}:a]atrim=0:{total_duration:.3f},asetpts=PTS-STARTPTS,"
-            f"afade=t=in:st=0:d=0.7,afade=t=out:st={fade_out_start:.3f}:d=1.4,"
-            f"volume={bgm_volume:.3f}[bgm_pre]"
-        )
-        filter_parts.append(
-            f"[{vo_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,asplit=2[vo_sc][vo_mix]"
-        )
-        filter_parts.append(
-            "[bgm_pre][vo_sc]sidechaincompress=threshold=0.025:ratio=5.5:attack=65:release=420[bgm_duck]"
-        )
-        mix_inputs.extend(["[vo_mix]", "[bgm_duck]"])
-        if sfx_idx != -1:
-            mix_inputs.append(f"[{sfx_idx}:a]")
-    else:
-        filter_parts.append(f"[{vo_idx}:a]aformat=sample_rates=44100:channel_layouts=stereo[vo_mix]")
-        mix_inputs.append("[vo_mix]")
-        if sfx_idx != -1:
-            mix_inputs.append(f"[{sfx_idx}:a]")
-
-    if len(mix_inputs) > 1:
-        filter_parts.append(
-            f"{''.join(mix_inputs)}amix=inputs={len(mix_inputs)}:duration=first:dropout_transition=0:normalize=0,"
-            "loudnorm=I=-16:TP=-1.5:LRA=11[aout]"
-        )
-    else:
-        filter_parts.append(f"{mix_inputs[0]}loudnorm=I=-16:TP=-1.5:LRA=11[aout]")
-
-    cmd.extend(
-        [
-            "-filter_complex",
-            ";".join(filter_parts),
-            "-map",
-            v_map,
-            "-map",
-            "[aout]",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "veryfast",
-            "-threads",
-            "1",
-            "-crf",
-            "22",
-            "-pix_fmt",
-            "yuv420p",
-            "-r",
-            "24",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "192k",
-            "-movflags",
-            "+faststart",
-            "-shortest",
-            str(final_mp4),
-        ]
+    master_m4a = narration_wav.with_name("mastered_audio.m4a")
+    _master_audio_m4a(
+        narration_wav=narration_wav,
+        bgm_path=bgm_path,
+        sfx_wav=sfx_wav,
+        total_duration=total_duration,
+        bgm_volume=bgm_volume,
+        out_m4a=master_m4a,
     )
+
     try:
-        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    except subprocess.CalledProcessError as exc:
-        err_tail = (exc.stderr or b"").decode(errors="ignore").strip()[-400:]
-        raise RuntimeError(f"FFmpeg audio/video mastering failed: {err_tail or exc}") from exc
+        cmd = ["ffmpeg", "-y"]
+        for p in scene_mp4s:
+            cmd.extend(["-i", str(p)])
+
+        n_vid = len(scene_mp4s)
+        aud_idx = n_vid
+        cmd.extend(["-i", str(master_m4a)])
+        next_idx = aud_idx + 1
+
+        bar_idx = -1
+        if show_progress_bar:
+            cmd.extend(["-f", "lavfi", "-i", f"color=c=0xC1F261:s={tw}x{bar_h}:r=24:d={total_duration:.3f}"])
+            bar_idx = next_idx
+
+        filter_parts: list[str] = []
+        if n_vid == 1:
+            v_label = "[0:v]"
+        elif overlap > 0:
+            xfade_name = {"crossfade": "fade", "slide": "slideleft"}.get(transition, "fade")
+            prev = "[0:v]"
+            offset = scene_durations[0] - overlap
+            for i in range(1, n_vid):
+                out_lbl = f"[vx{i}]" if i < n_vid - 1 else "[vcat]"
+                filter_parts.append(
+                    f"{prev}[{i}:v]xfade=transition={xfade_name}:duration={overlap:.3f}:offset={max(0.0, offset):.3f}{out_lbl}"
+                )
+                prev = out_lbl
+                offset += scene_durations[i] - overlap
+            v_label = "[vcat]"
+        else:
+            concat_in = "".join(f"[{i}:v]" for i in range(n_vid))
+            filter_parts.append(f"{concat_in}concat=n={n_vid}:v=1:a=0[vcat]")
+            v_label = "[vcat]"
+
+        if bar_idx != -1:
+            filter_parts.append(
+                f"{v_label}[{bar_idx}:v]overlay=x='-w+w*(t/{max(total_duration, 0.01):.3f})':y=H-{bar_h}:shortest=1[vout]"
+            )
+            v_map = "[vout]"
+        else:
+            v_map = "0:v:0" if v_label == "[0:v]" else v_label
+
+        if filter_parts:
+            cmd.extend(["-filter_complex", ";".join(filter_parts)])
+
+        cmd.extend(
+            [
+                "-map",
+                v_map,
+                "-map",
+                f"{aud_idx}:a:0",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "ultrafast",
+                "-tune",
+                "fastdecode",
+                "-rc-lookahead",
+                "0",
+                "-bf",
+                "0",
+                "-refs",
+                "1",
+                "-threads",
+                "1",
+                "-crf",
+                "23",
+                "-pix_fmt",
+                "yuv420p",
+                "-r",
+                "24",
+                "-c:a",
+                "copy",
+                "-movflags",
+                "+faststart",
+                "-shortest",
+                str(final_mp4),
+            ]
+        )
+        _run_ffmpeg(cmd, "FFmpeg final video assembly failed")
+    finally:
+        master_m4a.unlink(missing_ok=True)
     return final_mp4

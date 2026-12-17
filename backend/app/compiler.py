@@ -13,7 +13,7 @@ from PIL import Image
 from moviepy import VideoClip, VideoFileClip, vfx
 
 from app.audio_mix import assemble_scenes_and_master, build_sfx_bus, mix_timed_tracks
-from app.config import ASPECT_DIMENSIONS
+from app.config import get_target_dimensions
 from app.image_prep import extract_poster_frame
 from app.motion_fx import (
     build_scene_caption_overlays,
@@ -267,9 +267,11 @@ def compile_video(
     bgm_path: Optional[Path],
     progress_cb: Optional[Callable[[str], None]] = None,
 ) -> dict:
-    """Assemble scenes sequentially (low RAM), then xfade + master audio in one FFmpeg pass."""
-    target_size = ASPECT_DIMENSIONS[options.aspect_ratio]
+    """Assemble scenes sequentially (low RAM), then xfade + master audio in two low-RAM FFmpeg passes."""
+    target_size = get_target_dimensions(options.aspect_ratio, options.quality)
     tw, th = target_size
+    scale = max(0.55, min(tw, th) / 720.0)
+    margin = max(14, int(round(28 * scale)))
     fx_dir = workspace_dir / "fx"
     fx_dir.mkdir(parents=True, exist_ok=True)
 
@@ -317,7 +319,7 @@ def compile_video(
                     _load_overlay_span(
                         chap_png,
                         target_size,
-                        (28, 28),
+                        (margin, margin),
                         start=chap_start,
                         end=chap_end,
                         fade_in=0.18,
@@ -340,7 +342,7 @@ def compile_video(
                     _load_overlay_span(
                         stat_png,
                         target_size,
-                        (tw - stat_w - 28, int(th * 0.24)),
+                        (tw - stat_w - margin, int(th * 0.24)),
                         start=stat_start,
                         end=stat_end,
                         fade_in=0.20,

@@ -13,6 +13,7 @@ ROOT_DIR = BACKEND_DIR.parent
 load_dotenv(BACKEND_DIR / ".env")
 
 IS_VERCEL = bool(os.getenv("VERCEL"))
+IS_LOW_MEM = bool(os.getenv("RENDER") or os.getenv("LOW_MEM"))
 WRITABLE_BASE = Path("/tmp/limecut") if IS_VERCEL else BACKEND_DIR
 
 ASSETS_DIR = BACKEND_DIR / "assets"
@@ -41,10 +42,16 @@ CORS_ORIGINS: list[str] = [
     if o.strip()
 ]
 
-ASPECT_DIMENSIONS: dict[str, tuple[int, int]] = {
-    "16:9": (1280, 720),
-    "9:16": (720, 1280),
+QUALITY_DIMENSIONS: dict[str, dict[str, tuple[int, int]]] = {
+    "480p": {"16:9": (854, 480), "9:16": (480, 854)},
+    "720p": {"16:9": (1280, 720), "9:16": (720, 1280)},
 }
+ASPECT_DIMENSIONS: dict[str, tuple[int, int]] = QUALITY_DIMENSIONS["720p"]
+
+
+def get_target_dimensions(aspect_ratio: str, quality: str = "720p") -> tuple[int, int]:
+    table = QUALITY_DIMENSIONS.get(quality, QUALITY_DIMENSIONS["720p"])
+    return table.get(aspect_ratio, table["16:9"])
 
 DEFAULT_VOICES: list[dict[str, str]] = [
     {"id": "en-US-AndrewMultilingualNeural", "label": "Andrew (US · Warm Storyteller)", "locale": "en-US", "gender": "Male"},
@@ -85,4 +92,5 @@ def get_health_status() -> dict:
             "fonts": font_ok,
         },
         "bgm_count": len(bgm_files),
+        "default_quality": "480p" if IS_LOW_MEM else "720p",
     }

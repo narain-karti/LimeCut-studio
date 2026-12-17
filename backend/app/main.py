@@ -184,6 +184,7 @@ async def preview_scene_visual(
         scene_number=scene_number,
         out_dir=prev_dir,
         seed_offset=req.seed_offset,
+        quality=req.quality,
     )
     ts = int(datetime.now(timezone.utc).timestamp() * 1000)
     return {
@@ -256,6 +257,7 @@ async def _run_render_pipeline(job_id: str, req: RenderRequest) -> None:
                     aspect_ratio=req.options.aspect_ratio,
                     scene_number=scene.scene_number,
                     out_dir=assets_dir,
+                    quality=req.options.quality,
                 )
             attributions.append(attr)
             job.emit(
