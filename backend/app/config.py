@@ -12,25 +12,22 @@ ROOT_DIR = BACKEND_DIR.parent
 
 load_dotenv(BACKEND_DIR / ".env")
 
+IS_VERCEL = bool(os.getenv("VERCEL"))
+WRITABLE_BASE = Path("/tmp/limecut") if IS_VERCEL else BACKEND_DIR
+
 ASSETS_DIR = BACKEND_DIR / "assets"
 FONTS_DIR = ASSETS_DIR / "fonts"
 BGM_DIR = ASSETS_DIR / "bgm"
 SFX_DIR = ASSETS_DIR / "sfx"
-CACHE_DIR = BACKEND_DIR / "cache"
-WORKSPACE_DIR = BACKEND_DIR / "workspace"
-OUTPUTS_DIR = BACKEND_DIR / "outputs"
-SAMPLES_DIR = ROOT_DIR / "samples"
+CACHE_DIR = WRITABLE_BASE / "cache"
+WORKSPACE_DIR = WRITABLE_BASE / "workspace"
+OUTPUTS_DIR = WRITABLE_BASE / "outputs"
+SAMPLES_DIR = (BACKEND_DIR / "samples") if (BACKEND_DIR / "samples").exists() else (ROOT_DIR / "samples")
 
-for _directory in (
-    FONTS_DIR,
-    BGM_DIR,
-    SFX_DIR,
-    CACHE_DIR,
-    WORKSPACE_DIR,
-    OUTPUTS_DIR,
-    SAMPLES_DIR,
-):
+for _directory in (CACHE_DIR, WORKSPACE_DIR, OUTPUTS_DIR):
     _directory.mkdir(parents=True, exist_ok=True)
+if not IS_VERCEL:
+    SAMPLES_DIR.mkdir(parents=True, exist_ok=True)
 
 
 GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()

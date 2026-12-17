@@ -27,4 +27,4 @@ RUN mkdir -p backend/workspace backend/outputs backend/cache \
     && chmod -R 777 backend/workspace backend/outputs backend/cache
 
 EXPOSE 8000
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --app-dir backend"]
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --timeout-keep-alive 75 --app-dir backend"]

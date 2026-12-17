@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -136,6 +137,8 @@ def _normalize_stock_video_ffmpeg(
             "libx264",
             "-preset",
             "ultrafast",
+            "-threads",
+            "1",
             "-crf",
             "17",
             "-pix_fmt",
@@ -244,6 +247,21 @@ def compile_video(
 
     opened_clips: list = []
     pil_sources: list[Image.Image] = []
+
+    def _release_clips() -> None:
+        for clip in reversed(opened_clips):
+            try:
+                clip.close()
+            except Exception:
+                pass
+        opened_clips.clear()
+        for im in pil_sources:
+            try:
+                im.close()
+            except Exception:
+                pass
+        pil_sources.clear()
+        gc.collect()
 
     try:
         scene_clips: list = []
@@ -397,11 +415,14 @@ def compile_video(
             fps=24,
             codec="libx264",
             preset="ultrafast",
-            threads=4,
+            threads=1,
             audio=False,
-            ffmpeg_params=["-pix_fmt", "yuv420p"],
+            ffmpeg_params=["-pix_fmt", "yuv420p", "-threads", "1"],
             logger=None,
         )
+
+        # Free MoviePy video/PIL buffers before launching final FFmpeg encode
+        _release_clips()
 
         if progress_cb:
             progress_cb("Mastering voiceover, ducked BGM, and transition SFX...")
@@ -429,6 +450,7 @@ def compile_video(
             bgm_volume=options.bgm_volume,
             final_mp4=out_mp4,
         )
+        raw_mp4.unlink(missing_ok=True)
 
         if options.captions_enabled and out_srt is not None:
             write_combined_srt(
@@ -445,13 +467,4 @@ def compile_video(
             "file_size_bytes": out_mp4.stat().st_size,
         }
     finally:
-        for clip in reversed(opened_clips):
-            try:
-                clip.close()
-            except Exception:
-                pass
-        for im in pil_sources:
-            try:
-                im.close()
-            except Exception:
-                pass
+        _release_clips()

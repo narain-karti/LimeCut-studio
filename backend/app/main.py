@@ -55,10 +55,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.mount("/media/outputs", StaticFiles(directory=str(OUTPUTS_DIR)), name="outputs")
-app.mount("/media/samples", StaticFiles(directory=str(SAMPLES_DIR)), name="samples")
-app.mount("/media/workspace", StaticFiles(directory=str(WORKSPACE_DIR)), name="workspace")
-app.mount("/media/cache", StaticFiles(directory=str(CACHE_DIR)), name="cache")
+app.mount("/media/outputs", StaticFiles(directory=str(OUTPUTS_DIR), check_dir=False), name="outputs")
+app.mount("/media/samples", StaticFiles(directory=str(SAMPLES_DIR), check_dir=False), name="samples")
+app.mount("/media/workspace", StaticFiles(directory=str(WORKSPACE_DIR), check_dir=False), name="workspace")
+app.mount("/media/cache", StaticFiles(directory=str(CACHE_DIR), check_dir=False), name="cache")
 
 
 def _safe_slug(text: str) -> str:
@@ -165,11 +165,10 @@ async def preview_scene_visual(
     scene_number: int,
     req: ScenePreviewVisualRequest,
 ) -> dict:
-    job = get_job(job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
-
-    prev_dir = job.workspace_dir / "previews"
+    safe_id = _safe_slug(job_id)
+    job = get_job(safe_id)
+    ws_dir = job.workspace_dir if job else (WORKSPACE_DIR / safe_id)
+    prev_dir = ws_dir / "previews"
     asset_path, is_video, attr = await fetch_scene_visual(
         visual_prompt=req.visual_prompt,
         stock_query=req.stock_query,
@@ -182,7 +181,7 @@ async def preview_scene_visual(
     )
     ts = int(datetime.now(timezone.utc).timestamp() * 1000)
     return {
-        "url": f"/media/workspace/{job_id}/previews/{asset_path.name}?v={ts}",
+        "url": f"/media/workspace/{safe_id}/previews/{asset_path.name}?v={ts}",
         "is_video": is_video,
         "attribution": attr,
     }
@@ -194,15 +193,14 @@ async def preview_scene_audio(
     scene_number: int,
     req: ScenePreviewAudioRequest,
 ) -> dict:
-    job = get_job(job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
-
-    out_mp3 = job.workspace_dir / "previews" / f"scene_{scene_number}_voice.mp3"
+    safe_id = _safe_slug(job_id)
+    job = get_job(safe_id)
+    ws_dir = job.workspace_dir if job else (WORKSPACE_DIR / safe_id)
+    out_mp3 = ws_dir / "previews" / f"scene_{scene_number}_voice.mp3"
     duration, words = await synthesize_scene_audio(req.narration, req.voice, out_mp3)
     ts = int(datetime.now(timezone.utc).timestamp() * 1000)
     return {
-        "url": f"/media/workspace/{job_id}/previews/{out_mp3.name}?v={ts}",
+        "url": f"/media/workspace/{safe_id}/previews/{out_mp3.name}?v={ts}",
         "duration": round(duration, 2),
         "word_count": len(words),
     }
@@ -354,7 +352,10 @@ async def _run_render_pipeline(job_id: str, req: RenderRequest) -> None:
 async def start_render(job_id: str, req: RenderRequest) -> dict[str, str]:
     job = get_job(job_id)
     if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
+        # Auto-recover cleanly if server restarted or container scaled while user edited storyboard
+        safe_id = _safe_slug(job_id)
+        job = create_job(job_id=safe_id, topic=req.storyboard.title, storyboard=req.storyboard)
+        job_id = safe_id
     if job.status == "rendering":
         raise HTTPException(status_code=409, detail="Render already in progress for this job")
 

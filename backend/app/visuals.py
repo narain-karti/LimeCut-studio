@@ -124,7 +124,14 @@ async def _search_stock(
                 if kind == "video":
                     for hit in hits:
                         vids = hit.get("videos", {})
-                        cand = next((vids[t] for t in ("medium", "large", "small") if vids.get(t, {}).get("url")), None)
+                        cand = next(
+                            (
+                                vids[t]
+                                for t in ("small", "medium", "tiny")
+                                if vids.get(t, {}).get("url") and (vids[t].get("width") or 0) <= 1280
+                            ),
+                            None,
+                        ) or next((vids[t] for t in ("small", "medium", "large") if vids.get(t, {}).get("url")), None)
                         if cand:
                             result = (cand["url"], f"Video: {hit.get('user', 'Pixabay Creator')} via Pixabay")
                             break

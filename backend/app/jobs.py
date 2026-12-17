@@ -59,11 +59,38 @@ def create_job(job_id: str, topic: str, storyboard: StoryboardDraft) -> JobState
     ws.mkdir(parents=True, exist_ok=True)
     job = JobState(job_id=job_id, topic=topic, storyboard=storyboard, workspace_dir=ws)
     _jobs[job_id] = job
+    try:
+        (ws / "job.json").write_text(
+            json.dumps({"job_id": job_id, "topic": topic, "storyboard": storyboard.model_dump()}),
+            encoding="utf-8",
+        )
+    except Exception:
+        pass
     return job
 
 
 def get_job(job_id: str) -> Optional[JobState]:
-    return _jobs.get(job_id)
+    if job_id in _jobs:
+        return _jobs[job_id]
+    safe_id = "".join(c for c in job_id if c.isalnum() or c in ("-", "_"))
+    if not safe_id or safe_id != job_id:
+        return None
+    manifest = WORKSPACE_DIR / safe_id / "job.json"
+    if manifest.exists():
+        try:
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+            sb = StoryboardDraft.model_validate(data["storyboard"])
+            job = JobState(
+                job_id=safe_id,
+                topic=data.get("topic", sb.title),
+                storyboard=sb,
+                workspace_dir=WORKSPACE_DIR / safe_id,
+            )
+            _jobs[safe_id] = job
+            return job
+        except Exception:
+            return None
+    return None
 
 
 def load_library() -> list[VideoRecord]:
