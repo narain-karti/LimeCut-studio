@@ -294,92 +294,9 @@ def assemble_scenes_and_master(
             str(final_mp4),
         ]
     )
-    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    return final_mp4
-
-
-def master_video_audio(
-    raw_video_mp4: Path,
-    narration_wav: Path,
-    bgm_path: Optional[Path],
-    sfx_wav: Optional[Path],
-    total_duration: float,
-    bgm_volume: float,
-    final_mp4: Path,
-) -> Path:
-    """Combine rendered video with mastered voiceover, sidechain-ducked BGM, and SFX."""
-    final_mp4.parent.mkdir(parents=True, exist_ok=True)
-    fade_out_start = max(0.5, total_duration - 1.4)
-
-    cmd = ["ffmpeg", "-y", "-i", str(raw_video_mp4), "-i", str(narration_wav)]
-    filter_parts: list[str] = []
-    mix_inputs: list[str] = []
-
-    if bgm_path and bgm_volume > 0.0:
-        cmd.extend(["-stream_loop", "-1", "-i", str(bgm_path)])
-        bgm_idx = 2
-        if sfx_wav and sfx_wav.exists():
-            cmd.extend(["-i", str(sfx_wav)])
-            sfx_idx = 3
-        else:
-            sfx_idx = -1
-
-        filter_parts.append(
-            f"[{bgm_idx}:a]atrim=0:{total_duration:.3f},asetpts=PTS-STARTPTS,"
-            f"afade=t=in:st=0:d=0.7,afade=t=out:st={fade_out_start:.3f}:d=1.4,"
-            f"volume={bgm_volume:.3f}[bgm_pre]"
-        )
-        filter_parts.append("[1:a]aformat=sample_rates=44100:channel_layouts=stereo,asplit=2[vo_sc][vo_mix]")
-        filter_parts.append(
-            "[bgm_pre][vo_sc]sidechaincompress=threshold=0.025:ratio=5.5:attack=65:release=420[bgm_duck]"
-        )
-        mix_inputs.extend(["[vo_mix]", "[bgm_duck]"])
-        if sfx_idx != -1:
-            mix_inputs.append(f"[{sfx_idx}:a]")
-    else:
-        filter_parts.append("[1:a]aformat=sample_rates=44100:channel_layouts=stereo[vo_mix]")
-        mix_inputs.append("[vo_mix]")
-        if sfx_wav and sfx_wav.exists():
-            cmd.extend(["-i", str(sfx_wav)])
-            mix_inputs.append("[2:a]")
-
-    if len(mix_inputs) > 1:
-        filter_parts.append(
-            f"{''.join(mix_inputs)}amix=inputs={len(mix_inputs)}:duration=first:dropout_transition=0:normalize=0,"
-            "loudnorm=I=-16:TP=-1.5:LRA=11[aout]"
-        )
-    else:
-        filter_parts.append(f"{mix_inputs[0]}loudnorm=I=-16:TP=-1.5:LRA=11[aout]")
-
-    cmd.extend(
-        [
-            "-filter_complex",
-            ";".join(filter_parts),
-            "-map",
-            "0:v:0",
-            "-map",
-            "[aout]",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "veryfast",
-            "-threads",
-            "1",
-            "-crf",
-            "22",
-            "-pix_fmt",
-            "yuv420p",
-            "-r",
-            "24",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "192k",
-            "-movflags",
-            "+faststart",
-            "-shortest",
-            str(final_mp4),
-        ]
-    )
-    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    except subprocess.CalledProcessError as exc:
+        err_tail = (exc.stderr or b"").decode(errors="ignore").strip()[-400:]
+        raise RuntimeError(f"FFmpeg audio/video mastering failed: {err_tail or exc}") from exc
     return final_mp4

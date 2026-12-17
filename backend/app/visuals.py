@@ -146,17 +146,26 @@ async def _search_stock(
     return result
 
 
-async def _download_file(url: str, dest: Path, expected_prefix: str) -> bool:
-    async with httpx.AsyncClient(timeout=httpx.Timeout(35.0, connect=8.0), follow_redirects=True) as client:
-        resp = await client.get(url)
-        if resp.status_code != 200 or not resp.content:
-            return False
-        ctype = resp.headers.get("content-type", "")
-        if expected_prefix == "image/" and ctype and not ctype.startswith("image/"):
-            return False
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(resp.content)
-        return True
+async def _download_file(url: str, dest: Path, expected_prefix: str, max_bytes: int = 30 * 1024 * 1024) -> bool:
+    """Stream remote media straight to disk with a byte cap to keep RAM flat."""
+    async with httpx.AsyncClient(timeout=httpx.Timeout(45.0, connect=8.0), follow_redirects=True) as client:
+        async with client.stream("GET", url) as resp:
+            if resp.status_code != 200:
+                return False
+            ctype = resp.headers.get("content-type", "")
+            if expected_prefix == "image/" and ctype and not ctype.startswith("image/"):
+                return False
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            total = 0
+            with open(dest, "wb") as fh:
+                async for chunk in resp.aiter_bytes(chunk_size=65536):
+                    total += len(chunk)
+                    if total > max_bytes:
+                        fh.close()
+                        dest.unlink(missing_ok=True)
+                        return False
+                    fh.write(chunk)
+            return total > 0
 
 
 async def fetch_scene_visual(

@@ -14,7 +14,8 @@ from app.config import OUTPUTS_DIR, WORKSPACE_DIR
 from app.schemas import StoryboardDraft, VideoRecord
 
 LIBRARY_INDEX = OUTPUTS_DIR / "library.json"
-_WORKSPACE_TTL_SEC = 6 * 3600
+_WORKSPACE_TTL_SEC = 3600
+_MAX_LIBRARY_VIDEOS = 15
 
 
 @dataclass
@@ -106,11 +107,15 @@ def load_library() -> list[VideoRecord]:
 
 
 def save_video_record(record: VideoRecord) -> None:
-    """Prepend a newly rendered VideoRecord to outputs/library.json."""
+    """Prepend a newly rendered VideoRecord and prune outputs beyond _MAX_LIBRARY_VIDEOS."""
     existing = [r for r in load_library() if r.id != record.id]
     updated = [record, *existing]
+    for stale in updated[_MAX_LIBRARY_VIDEOS:]:
+        for suffix in (".mp4", ".jpg", ".srt"):
+            (OUTPUTS_DIR / f"{stale.id}{suffix}").unlink(missing_ok=True)
+    kept = updated[:_MAX_LIBRARY_VIDEOS]
     LIBRARY_INDEX.write_text(
-        json.dumps([r.model_dump() for r in updated], indent=2),
+        json.dumps([r.model_dump() for r in kept], indent=2),
         encoding="utf-8",
     )
 

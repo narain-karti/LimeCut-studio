@@ -23,9 +23,28 @@ export default function App() {
   const [modalVideo, setModalVideo] = useState(null);
 
   useEffect(() => {
-    api.health().then(setHealth).catch(() => {});
-    api.samples().then(setSamples).catch(() => {});
-    api.videos().then(setUserVideos).catch(() => {});
+    let active = true;
+    let attempt = 0;
+
+    async function loadInitial() {
+      try {
+        const [h, s, v] = await Promise.all([api.health(), api.samples(), api.videos()]);
+        if (!active) return;
+        setHealth(h);
+        setSamples(s);
+        setUserVideos(v);
+      } catch {
+        attempt += 1;
+        if (active && attempt < 6) {
+          setTimeout(loadInitial, 3000);
+        }
+      }
+    }
+
+    loadInitial();
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {

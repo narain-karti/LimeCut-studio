@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -100,26 +102,37 @@ async def _attempt_edge_tts(clean_text: str, voice: str, output_mp3: Path) -> li
     return timings
 
 
-def _windows_sapi_fallback(clean_text: str, output_mp3: Path) -> None:
-    """Offline Windows System.Speech fallback if edge-tts WebSocket is unreachable."""
+def _offline_tts_fallback(clean_text: str, output_mp3: Path) -> None:
+    """Cross-platform offline TTS fallback (Windows SpeechSynthesizer or Linux espeak-ng)."""
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
         wav_path = Path(tmp.name)
     try:
-        escaped = clean_text.replace("'", "''")
-        ps_script = (
-            "Add-Type -AssemblyName System.Speech; "
-            "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-            "$s.Rate = 1; "
-            f"$s.SetOutputToWaveFile('{wav_path}'); "
-            f"$s.Speak('{escaped}'); "
-            "$s.Dispose()"
-        )
-        subprocess.run(
-            ["powershell", "-NoProfile", "-Command", ps_script],
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
+        if sys.platform == "win32":
+            escaped = clean_text.replace("'", "''")
+            ps_script = (
+                "Add-Type -AssemblyName System.Speech; "
+                "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+                "$s.Rate = 1; "
+                f"$s.SetOutputToWaveFile('{wav_path}'); "
+                f"$s.Speak('{escaped}'); "
+                "$s.Dispose()"
+            )
+            subprocess.run(
+                ["powershell", "-NoProfile", "-Command", ps_script],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        elif shutil.which("espeak-ng"):
+            subprocess.run(
+                ["espeak-ng", "-s", "160", "-w", str(wav_path), clean_text],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        else:
+            raise RuntimeError("No offline TTS engine (espeak-ng) available on this host")
+
         subprocess.run(
             ["ffmpeg", "-y", "-i", str(wav_path), "-b:a", "192k", str(output_mp3)],
             check=True,
@@ -162,7 +175,7 @@ async def synthesize_scene_audio(
 
     if not succeeded:
         try:
-            await asyncio.to_thread(_windows_sapi_fallback, clean_text, output_mp3)
+            await asyncio.to_thread(_offline_tts_fallback, clean_text, output_mp3)
             succeeded = True
         except Exception as sapi_err:
             raise RuntimeError(f"TTS failed ({last_err}; offline fallback: {sapi_err})") from last_err

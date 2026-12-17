@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import shutil
 import subprocess
 import uuid
 from datetime import datetime, timezone
@@ -50,10 +51,15 @@ app = FastAPI(title="LimeCut Studio API", version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS or ["*"],
+    allow_origin_regex=r"https://.*\.(onrender\.com|hf\.space|vercel\.app)",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Guard memory on small containers: max 2 concurrent visual downloads and 1 active render
+_ASSET_SEM = asyncio.Semaphore(2)
+_COMPILE_SEM = asyncio.Semaphore(1)
 
 app.mount("/media/outputs", StaticFiles(directory=str(OUTPUTS_DIR), check_dir=False), name="outputs")
 app.mount("/media/samples", StaticFiles(directory=str(SAMPLES_DIR), check_dir=False), name="samples")
@@ -241,15 +247,16 @@ async def _run_render_pipeline(job_id: str, req: RenderRequest) -> None:
             elif req.options.visual_mode == "stock_video":
                 effective_media_type = "video"
 
-            visual_path, is_video, attr = await fetch_scene_visual(
-                visual_prompt=scene.visual_prompt,
-                stock_query=scene.stock_query,
-                visual_style_guide=req.storyboard.visual_style_guide,
-                media_type=effective_media_type,
-                aspect_ratio=req.options.aspect_ratio,
-                scene_number=scene.scene_number,
-                out_dir=assets_dir,
-            )
+            async with _ASSET_SEM:
+                visual_path, is_video, attr = await fetch_scene_visual(
+                    visual_prompt=scene.visual_prompt,
+                    stock_query=scene.stock_query,
+                    visual_style_guide=req.storyboard.visual_style_guide,
+                    media_type=effective_media_type,
+                    aspect_ratio=req.options.aspect_ratio,
+                    scene_number=scene.scene_number,
+                    out_dir=assets_dir,
+                )
             attributions.append(attr)
             job.emit(
                 "scene_progress",
@@ -288,30 +295,40 @@ async def _run_render_pipeline(job_id: str, req: RenderRequest) -> None:
         elif bgm_attr:
             attributions.append(bgm_attr)
 
-        job.emit("stage", {"stage": "compiling", "message": "Compiling 24 FPS H.264/AAC MP4..."})
+        if _COMPILE_SEM.locked():
+            job.emit("log", {"message": "Waiting for active render in queue..."})
 
-        video_id = f"{_safe_slug(req.storyboard.title)}_{uuid.uuid4().hex[:6]}"
-        out_mp4 = OUTPUTS_DIR / f"{video_id}.mp4"
-        out_poster = OUTPUTS_DIR / f"{video_id}.jpg"
-        out_srt = (OUTPUTS_DIR / f"{video_id}.srt") if req.options.captions_enabled else None
+        async with _COMPILE_SEM:
+            job.emit("stage", {"stage": "compiling", "message": "Compiling 24 FPS H.264/AAC MP4..."})
 
-        loop = asyncio.get_running_loop()
+            video_id = f"{_safe_slug(req.storyboard.title)}_{uuid.uuid4().hex[:6]}"
+            out_mp4 = OUTPUTS_DIR / f"{video_id}.mp4"
+            out_poster = OUTPUTS_DIR / f"{video_id}.jpg"
+            out_srt = (OUTPUTS_DIR / f"{video_id}.srt") if req.options.captions_enabled else None
 
-        def _sync_log(msg: str) -> None:
-            loop.call_soon_threadsafe(job.emit, "log", {"message": msg})
+            loop = asyncio.get_running_loop()
 
-        meta = await asyncio.to_thread(
-            compile_video,
-            req.storyboard,
-            prepared_assets,
-            req.options,
-            job.workspace_dir,
-            out_mp4,
-            out_srt,
-            out_poster,
-            bgm_path,
-            _sync_log,
-        )
+            def _sync_log(msg: str) -> None:
+                loop.call_soon_threadsafe(job.emit, "log", {"message": msg})
+
+            meta = await asyncio.to_thread(
+                compile_video,
+                req.storyboard,
+                prepared_assets,
+                req.options,
+                job.workspace_dir,
+                out_mp4,
+                out_srt,
+                out_poster,
+                bgm_path,
+                _sync_log,
+            )
+
+        # Clean intermediate render artifacts immediately to preserve container disk
+        shutil.rmtree(assets_dir, ignore_errors=True)
+        shutil.rmtree(job.workspace_dir / "fx", ignore_errors=True)
+        for tmp_name in ("narration_full.wav", "sfx_bus.wav"):
+            (job.workspace_dir / tmp_name).unlink(missing_ok=True)
 
         unique_attrs = list(dict.fromkeys(a for a in attributions if a))
         record = VideoRecord(

@@ -192,11 +192,17 @@ export function HomePage({ health, samples, onStartWithTopic, onNavigate, onInsp
               <div className="pt-3 pb-1 flex items-center justify-center gap-2 text-xs font-medium text-[#0E0F0E] text-center px-2">
                 <span
                   className={`w-2 h-2 rounded-full shrink-0 ${
-                    llmReady ? 'bg-[#39C95B] animate-pulse' : 'bg-amber-500'
+                    !health
+                      ? 'bg-[#9CA0A6] animate-pulse'
+                      : llmReady
+                      ? 'bg-[#39C95B] animate-pulse'
+                      : 'bg-amber-500'
                   }`}
                 />
                 <span>
-                  {geminiOk
+                  {!health
+                    ? 'Waking up studio backend...'
+                    : geminiOk
                     ? 'Pipeline Ready · Gemini + Pollinations + Pixabay'
                     : llmReady
                     ? 'Pipeline Ready · Pollinations AI + Pixabay + FFmpeg'
