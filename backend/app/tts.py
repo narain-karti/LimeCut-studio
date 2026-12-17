@@ -1,15 +1,21 @@
-"""Async neural voiceover synthesis with word-level timings and combined SRT export."""
+"""Async neural voiceover synthesis with rate-limit guard, retries, fallback TTS, and SRT export."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import subprocess
+import tempfile
 from pathlib import Path
 
 import edge_tts
 
 from app.schemas import WordTiming
+
+# Serialize edge-tts WebSocket requests so Microsoft does not drop burst concurrent streams
+_TTS_SEMAPHORE = asyncio.Semaphore(1)
+_FALLBACK_VOICES = ("en-US-AriaNeural", "en-US-GuyNeural")
 
 
 def probe_audio_duration(audio_path: Path) -> float:
@@ -37,6 +43,22 @@ def _format_srt_ts(seconds: float) -> str:
     return f"{hrs:02d}:{mins:02d}:{secs:02d},{ms:03d}"
 
 
+def _clean_tts_text(text: str) -> str:
+    replacements = {
+        "\u2014": ", ",
+        "\u2013": ", ",
+        "\u2018": "'",
+        "\u2019": "'",
+        "\u201c": '"',
+        "\u201d": '"',
+        "\u2026": "...",
+    }
+    out = text
+    for k, v in replacements.items():
+        out = out.replace(k, v)
+    return " ".join(out.strip().split())
+
+
 def _distribute_words_evenly(text: str, duration: float) -> list[WordTiming]:
     words = [w for w in re.split(r"\s+", text.strip()) if w]
     if not words or duration <= 0:
@@ -48,22 +70,18 @@ def _distribute_words_evenly(text: str, duration: float) -> list[WordTiming]:
     ]
 
 
-async def synthesize_scene_audio(
-    text: str,
-    voice: str,
-    output_mp3: Path,
-) -> tuple[float, list[WordTiming]]:
-    """Synthesize MP3 narration and return (duration_seconds, word_timings)."""
-    output_mp3.parent.mkdir(parents=True, exist_ok=True)
-    clean_text = " ".join(text.strip().split())
+async def _attempt_edge_tts(clean_text: str, voice: str, output_mp3: Path) -> list[WordTiming]:
     communicate = edge_tts.Communicate(clean_text, voice, boundary="WordBoundary")
-
     timings: list[WordTiming] = []
+    audio_bytes = 0
+
     with open(output_mp3, "wb") as audio_file:
         async for chunk in communicate.stream():
             ctype = chunk.get("type")
             if ctype == "audio":
-                audio_file.write(chunk["data"])
+                data = chunk["data"]
+                audio_file.write(data)
+                audio_bytes += len(data)
             elif ctype == "WordBoundary":
                 word = str(chunk.get("text", "")).strip()
                 if not word:
@@ -77,6 +95,78 @@ async def synthesize_scene_audio(
                         end=round(start_s + dur_s, 3),
                     )
                 )
+
+    if audio_bytes == 0:
+        raise RuntimeError(f"Empty audio stream from edge-tts ({voice})")
+    return timings
+
+
+def _windows_sapi_fallback(clean_text: str, output_mp3: Path) -> None:
+    """Offline Windows System.Speech fallback if edge-tts WebSocket is unreachable."""
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+        wav_path = Path(tmp.name)
+    try:
+        escaped = clean_text.replace("'", "''")
+        ps_script = (
+            "Add-Type -AssemblyName System.Speech; "
+            "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+            "$s.Rate = 1; "
+            f"$s.SetOutputToWaveFile('{wav_path}'); "
+            f"$s.Speak('{escaped}'); "
+            "$s.Dispose()"
+        )
+        subprocess.run(
+            ["powershell", "-NoProfile", "-Command", ps_script],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        subprocess.run(
+            ["ffmpeg", "-y", "-i", str(wav_path), "-b:a", "192k", str(output_mp3)],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    finally:
+        wav_path.unlink(missing_ok=True)
+
+
+async def synthesize_scene_audio(
+    text: str,
+    voice: str,
+    output_mp3: Path,
+) -> tuple[float, list[WordTiming]]:
+    """Synthesize MP3 narration with serialized queue, retries, and fallback voices."""
+    output_mp3.parent.mkdir(parents=True, exist_ok=True)
+    clean_text = _clean_tts_text(text)
+
+    candidate_voices = [voice, *[v for v in _FALLBACK_VOICES if v != voice]]
+    timings: list[WordTiming] = []
+    succeeded = False
+    last_err: Exception | None = None
+
+    async with _TTS_SEMAPHORE:
+        for v_idx, cand_voice in enumerate(candidate_voices):
+            attempts = 3 if v_idx == 0 else 1
+            for attempt in range(attempts):
+                try:
+                    timings = await _attempt_edge_tts(clean_text, cand_voice, output_mp3)
+                    succeeded = True
+                    await asyncio.sleep(0.15)
+                    break
+                except Exception as exc:
+                    last_err = exc
+                    output_mp3.unlink(missing_ok=True)
+                    await asyncio.sleep(0.6 * (attempt + 1))
+            if succeeded:
+                break
+
+    if not succeeded:
+        try:
+            await asyncio.to_thread(_windows_sapi_fallback, clean_text, output_mp3)
+            succeeded = True
+        except Exception as sapi_err:
+            raise RuntimeError(f"TTS failed ({last_err}; offline fallback: {sapi_err})") from last_err
 
     duration = probe_audio_duration(output_mp3)
     if not timings:
@@ -110,7 +200,6 @@ def group_words_into_caption_lines(
     if buf:
         lines.append({"start": buf[0].start, "end": buf[-1].end, "words": buf})
 
-    # Eliminate tiny visual flicker gaps between consecutive phrases within a scene
     for idx in range(len(lines) - 1):
         if lines[idx + 1]["start"] - lines[idx]["end"] < 0.25:
             lines[idx]["end"] = lines[idx + 1]["start"]

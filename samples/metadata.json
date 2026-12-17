@@ -1,0 +1,222 @@
+[
+  {
+    "id": "sample_01_deep_sea_vents",
+    "title": "Alien Life in the Dark: Hydrothermal Vents",
+    "topic": "How deep-sea hydrothermal vents sustain alien ecosystems without sunlight",
+    "duration": 27.73,
+    "aspect_ratio": "16:9",
+    "resolution": "1280x720",
+    "fps": 24,
+    "file_size_bytes": 10699469,
+    "voice": "en-US-AndrewMultilingualNeural",
+    "motion_preset": "kinetic_shorts",
+    "bgm_mood": "cinematic_ambient",
+    "captions_enabled": true,
+    "video_url": "/media/samples/sample_01_deep_sea_vents.mp4",
+    "poster_url": "/media/samples/sample_01_deep_sea_vents.jpg",
+    "srt_url": "/media/samples/sample_01_deep_sea_vents.srt",
+    "created_at": "2026-12-17T09:04:44.760554+00:00",
+    "attributions": [
+      "Visual: Pollinations AI (Flux)",
+      "Video: doktorkleinmusic via Pixabay",
+      "Video: Engin_Akyurt via Pixabay"
+    ],
+    "storyboard": {
+      "title": "Alien Life in the Dark: Hydrothermal Vents",
+      "visual_style_guide": "Deep abyssal documentary look: cool blacks/teals, floating particulate, volumetric haze, harsh sodium-green vent glow, bioluminescent blue accents, high contrast, cinematic realism, sharp macro details, no text overlays.",
+      "suggested_bgm_mood": "cinematic_ambient",
+      "scenes": [
+        {
+          "scene_number": 1,
+          "narration": "What keeps ecosystems alive where sunlight never reaches, yet vents blaze constantly below?",
+          "visual_prompt": "Wide shot from a submersible porthole into a pitch-black abyss, faint bioluminescent specks drifting, a distant hydrothermal vent field glowing teal-orange through suspended particles, occasional slow-moving camera shake, documentary realism, cold documentary lighting with vent illumination creating rim highlights on floating debris.",
+          "stock_query": "submarine vent",
+          "media_type": "video",
+          "camera_motion": "pan_right",
+          "chapter_label": "THE DARK",
+          "callout_stat": null,
+          "callout_label": null
+        },
+        {
+          "scene_number": 2,
+          "narration": "Hot, mineral-rich water jets mix with seawater, fueling chemical energy instead of photosynthesis.",
+          "visual_prompt": "Medium shot of two fluid streams at a vent: bright mineral plume erupting upward, darker seawater surrounding it, visible turbulence and bubbles, macro-level detail on glowing minerals, volumetric lighting from the vent with blue bioluminescent sheen at edges, particles swirling in a slow vortex, quiet ominous atmosphere.",
+          "stock_query": "hydrothermal plume",
+          "media_type": "video",
+          "camera_motion": "zoom_in",
+          "chapter_label": "CHEMICAL FUEL",
+          "callout_stat": "Thermal: 2-4\u00b0C",
+          "callout_label": "Cold seawater mix"
+        },
+        {
+          "scene_number": 3,
+          "narration": "Bacteria grab hydrogen sulfide, forming the base food web for entire vent communities.",
+          "visual_prompt": "Conceptual-but-realistic illustration framed like a macro documentary: glowing microbial mats on a rock wall, thin filaments and clustered biofilms in shades of electric blue and pale cyan, chemical gradients shown by light falloff without text, close foreground rock texture, shallow depth of field, dim ambient abyss lighting.",
+          "stock_query": "microbial mat",
+          "media_type": "image",
+          "camera_motion": "pan_left",
+          "chapter_label": "THE BASE",
+          "callout_stat": null,
+          "callout_label": null
+        },
+        {
+          "scene_number": 4,
+          "narration": "Worms, mussels, and predators thrive, building alien ecosystems around vent chemistry alone.",
+          "visual_prompt": "Dynamic montage-style image: a dense vent ecosystem on basalt\u2014tube worms with feathery crowns, clustered mussels clinging to rock, a slow-moving crab-like scavenger silhouette near the base, all illuminated by vent glow with subtle blue bioluminescence, crisp edges, atmospheric haze, dramatic chiaroscuro lighting, sense of depth and scale.",
+          "stock_query": "tube worms",
+          "media_type": "image",
+          "camera_motion": "zoom_out",
+          "chapter_label": "VENT LIFE",
+          "callout_stat": "H2S-rich zones",
+          "callout_label": "Energy hotspots"
+        }
+      ]
+    }
+  },
+  {
+    "id": "sample_02_coffee_brain_trick",
+    "title": "Caffeine\u2019s Sleep Receptor Switcheroo",
+    "topic": "How caffeine tricks your brain by blocking adenosine sleep receptors",
+    "duration": 28.01,
+    "aspect_ratio": "9:16",
+    "resolution": "720x1280",
+    "fps": 24,
+    "file_size_bytes": 4467094,
+    "voice": "en-IN-NeerjaNeural",
+    "motion_preset": "kinetic_shorts",
+    "bgm_mood": "lofi_curiosity",
+    "captions_enabled": true,
+    "video_url": "/media/samples/sample_02_coffee_brain_trick.mp4",
+    "poster_url": "/media/samples/sample_02_coffee_brain_trick.jpg",
+    "srt_url": "/media/samples/sample_02_coffee_brain_trick.srt",
+    "created_at": "2026-12-17T09:06:25.426293+00:00",
+    "attributions": [
+      "Visual: Pollinations AI (Flux)"
+    ],
+    "storyboard": {
+      "title": "Caffeine\u2019s Sleep Receptor Switcheroo",
+      "visual_style_guide": "Warm espresso-amber editorial science illustration, crisp contrast, shallow depth-of-field, gentle film grain, semi-real anatomy overlays, clean macro textures, dynamic lighting glows; no on-screen text.",
+      "suggested_bgm_mood": "lofi_curiosity",
+      "scenes": [
+        {
+          "scene_number": 1,
+          "narration": "Why does one coffee feel like sleep disappears\u2014almost instantly, right after sipping?",
+          "visual_prompt": "Macro view of an espresso cup on a dark wooden table, amber crema swirling like glowing molecules; warm side lighting, crisp highlights on ceramic edges, subtle misty steam in the air, shallow depth-of-field; editorial science illustration overlay of soft neuron silhouettes in the background, cinematic atmosphere.",
+          "stock_query": "espresso steam",
+          "media_type": "image",
+          "camera_motion": "zoom_in",
+          "chapter_label": "THE HOOK",
+          "callout_stat": null,
+          "callout_label": null
+        },
+        {
+          "scene_number": 2,
+          "narration": "Your brain uses adenosine to signal sleep, then receptors quiet you down naturally.",
+          "visual_prompt": "Warm amber cross-section style illustration of a human brain with glowing adenosine molecules drifting toward dark receptor sites; framing from above, centered receptors highlighted by a soft amber halo; lighting like a studio rim light, crisp contrast, calm atmosphere, slow implied drift, no text, no labels.",
+          "stock_query": "adenosine receptors",
+          "media_type": "image",
+          "camera_motion": "pan_right",
+          "chapter_label": "SLEEP SIGNAL",
+          "callout_stat": null,
+          "callout_label": null
+        },
+        {
+          "scene_number": 3,
+          "narration": "Caffeine sneaks in as a look-alike, occupying those adenosine receptors and blocking them.",
+          "visual_prompt": "Close-up editorial science illustration: caffeine-like molecular shapes sliding into receptor pockets; tight framing on receptor openings with amber glow, caffeine shown as brighter incoming spheres; background blurred with soft neuron networks, dramatic chiaroscuro lighting, high contrast, energetic but controlled atmosphere.",
+          "stock_query": "molecule docking",
+          "media_type": "image",
+          "camera_motion": "pan_left",
+          "chapter_label": "LOOK-ALIKE",
+          "callout_stat": "Blocking adenosine recep",
+          "callout_label": "RECEPTOR TRAP"
+        },
+        {
+          "scene_number": 4,
+          "narration": "Without adenosine binding, sleep pressure drops, so alertness rises and fatigue slips away.",
+          "visual_prompt": "Wide editorial illustration of the brain pulsing with amber alert signals, receptors now dark and inactive; a gentle wave of calm replaced by bright wakefulness energy flowing through neural pathways; warm espresso lighting, crisp contrast, slightly smoky atmosphere, final-frame feeling of lift and momentum.",
+          "stock_query": "brain alert",
+          "media_type": "image",
+          "camera_motion": "zoom_out",
+          "chapter_label": "WAKE PUSH",
+          "callout_stat": null,
+          "callout_label": null
+        }
+      ]
+    }
+  },
+  {
+    "id": "sample_03_lost_alexandria",
+    "title": "Library of Alexandria: What Survived?",
+    "topic": "The mystery of the Library of Alexandria and what ancient knowledge survived",
+    "duration": 24.35,
+    "aspect_ratio": "16:9",
+    "resolution": "1280x720",
+    "fps": 24,
+    "file_size_bytes": 10371300,
+    "voice": "en-GB-RyanNeural",
+    "motion_preset": "minimal_editorial",
+    "bgm_mood": "warm_story",
+    "captions_enabled": true,
+    "video_url": "/media/samples/sample_03_lost_alexandria.mp4",
+    "poster_url": "/media/samples/sample_03_lost_alexandria.jpg",
+    "srt_url": "/media/samples/sample_03_lost_alexandria.srt",
+    "created_at": "2026-12-17T09:09:30.775543+00:00",
+    "attributions": [
+      "Video: DistillVideos via Pixabay",
+      "Video: D-GM via Pixabay",
+      "Visual: Pollinations AI (Flux)"
+    ],
+    "storyboard": {
+      "title": "Library of Alexandria: What Survived?",
+      "visual_style_guide": "Warm golden sandstone ancient Mediterranean architecture, moody atmospheric light, shallow haze, cinematic contrast, subtle film grain, rich sepia highlights, realistic textures.",
+      "suggested_bgm_mood": "cinematic_ambient",
+      "scenes": [
+        {
+          "scene_number": 1,
+          "narration": "What if the Library of Alexandria didn\u2019t vanish completely\u2014what traces remained behind?",
+          "visual_prompt": "Golden sandstone ruins of an ancient colonnade resembling Alexandria, distant sea haze beyond arches, warm side light slicing dust-filled air, foreground broken steps leading inward, low fog and faint floating particles, cinematic wide shot with moody atmosphere and realistic stone textures.",
+          "stock_query": "ancient library ruins",
+          "media_type": "video",
+          "camera_motion": "zoom_in",
+          "chapter_label": "THE SPARK",
+          "callout_stat": null,
+          "callout_label": null
+        },
+        {
+          "scene_number": 2,
+          "narration": "Scholars gathered scrolls here, copying knowledge as fire and chaos threatened everything.",
+          "visual_prompt": "Interior of a reconstructed stone reading hall: warm lamplight pools on wooden desks, scrolls stacked in baskets, bronze oil lamps casting gentle flicker, hands in muted robes pausing mid-copy, dust motes drifting through sunbeams, medium shot framed by tall columns with heavy shadows.",
+          "stock_query": "scroll copying",
+          "media_type": "image",
+          "camera_motion": "pan_left",
+          "chapter_label": "THE SCRIBE",
+          "callout_stat": "Number survived unknown",
+          "callout_label": "FRAGMENTS"
+        },
+        {
+          "scene_number": 3,
+          "narration": "Only scattered fragments survived, yet Greek ideas traveled through monasteries and scribes.",
+          "visual_prompt": "Close-up conceptual montage: aged papyrus fragments on a worn table, stylus marks and ink stains, warm golden light grazing edges, background shows softly blurred candlelit parchment pages, shallow depth of field, slow drifting dust, intimate framing with dramatic chiaroscuro.",
+          "stock_query": "papyrus fragments",
+          "media_type": "image",
+          "camera_motion": "zoom_out",
+          "chapter_label": "THE FRAGMENTS",
+          "callout_stat": null,
+          "callout_label": null
+        },
+        {
+          "scene_number": 4,
+          "narration": "From lost shelves, surviving works shaped mathematics, medicine, and astronomy for centuries.",
+          "visual_prompt": "Real-world motion through a sunlit museum corridor leading to glass cases of ancient manuscripts, warm sandstone walls, reflective highlights on artifacts, visitors softly out of focus, camera glides forward toward a central display, moody atmospheric light beams through high windows, celebratory yet reverent tone.",
+          "stock_query": "museum manuscript display",
+          "media_type": "video",
+          "camera_motion": "pan_right",
+          "chapter_label": "CENTURIES LATER",
+          "callout_stat": "Knowledge endured",
+          "callout_label": "IMPRINT"
+        }
+      ]
+    }
+  }
+]

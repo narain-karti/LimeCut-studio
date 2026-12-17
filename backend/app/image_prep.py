@@ -31,7 +31,7 @@ def _apply_grade_and_scrim(img: Image.Image) -> Image.Image:
     scrim[scrim_start:, 0, 0] = 1.0 - ramp
     arr *= scrim
 
-    return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), mode="RGB")
+    return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
 
 
 def prepare_scene_image(

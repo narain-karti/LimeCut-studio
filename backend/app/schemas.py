@@ -59,6 +59,7 @@ class StoryboardAPIResponse(BaseModel):
 
     job_id: str
     topic: str
+    provider: str = "gemini-2.5-flash"
     storyboard: StoryboardDraft
 
 

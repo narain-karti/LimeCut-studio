@@ -1,4 +1,4 @@
-"""Programmatic MoviePy 2.x timeline composer + FFmpeg final mastering."""
+"""Programmatic MoviePy 2.x timeline composer + fast RGBA overlay blitter + FFmpeg mastering."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import Callable, Optional
 
 import numpy as np
 from PIL import Image
-from moviepy import CompositeVideoClip, ImageClip, VideoClip, VideoFileClip, concatenate_videoclips, vfx
+from moviepy import VideoClip, VideoFileClip, concatenate_videoclips, vfx
 
 from app.audio_mix import build_sfx_bus, master_video_audio
 from app.config import ASPECT_DIMENSIONS
@@ -17,7 +17,6 @@ from app.image_prep import extract_poster_frame
 from app.motion_fx import (
     build_scene_caption_overlays,
     render_chapter_pill_png,
-    render_progress_bar_png,
     render_stat_callout_png,
     render_title_card_png,
 )
@@ -37,25 +36,161 @@ class PreparedSceneAsset:
     is_video: bool
 
 
+@dataclass
+class _OverlaySpan:
+    """Pre-decoded RGBA overlay positioned on a scene canvas."""
+
+    rgb: np.ndarray    # (oh, ow, 3) float32
+    alpha: np.ndarray  # (oh, ow, 1) float32 in [0, 1]
+    x: int
+    y: int
+    w: int
+    h: int
+    start: float
+    end: float
+    fade_in: float = 0.0
+    fade_out: float = 0.0
+
+
+def _load_overlay_span(
+    png_path: Path,
+    canvas_size: tuple[int, int],
+    pos: tuple[str | int, int],
+    start: float,
+    end: float,
+    fade_in: float = 0.0,
+    fade_out: float = 0.0,
+) -> _OverlaySpan:
+    cw, ch = canvas_size
+    with Image.open(png_path) as im:
+        rgba = np.asarray(im.convert("RGBA"), dtype=np.float32)
+    oh, ow = rgba.shape[:2]
+    px = (cw - ow) // 2 if pos[0] == "center" else int(pos[0])
+    py = int(pos[1])
+    px = max(0, min(cw - ow, px))
+    py = max(0, min(ch - oh, py))
+    return _OverlaySpan(
+        rgb=rgba[:, :, :3],
+        alpha=rgba[:, :, 3:4] / 255.0,
+        x=px,
+        y=py,
+        w=ow,
+        h=oh,
+        start=start,
+        end=end,
+        fade_in=fade_in,
+        fade_out=fade_out,
+    )
+
+
+def _blit_overlays(frame: np.ndarray, t: float, overlays: list[_OverlaySpan]) -> np.ndarray:
+    """Alpha-blend only active overlays within their tight bounding boxes (fast NumPy slice)."""
+    out: np.ndarray | None = None
+    for ov in overlays:
+        if not (ov.start <= t <= ov.end):
+            continue
+        opacity = 1.0
+        if ov.fade_in > 0 and (t - ov.start) < ov.fade_in:
+            opacity *= max(0.0, (t - ov.start) / ov.fade_in)
+        if ov.fade_out > 0 and (ov.end - t) < ov.fade_out:
+            opacity *= max(0.0, (ov.end - t) / ov.fade_out)
+        if opacity <= 0.01:
+            continue
+
+        if out is None:
+            out = frame.copy()
+        a = ov.alpha if opacity >= 0.99 else (ov.alpha * opacity)
+        roi = out[ov.y : ov.y + ov.h, ov.x : ov.x + ov.w].astype(np.float32)
+        blended = roi * (1.0 - a) + ov.rgb * a
+        out[ov.y : ov.y + ov.h, ov.x : ov.x + ov.w] = np.clip(blended, 0, 255).astype(np.uint8)
+    return out if out is not None else frame
+
+
 def _ease_in_out(t: float) -> float:
     return t * t * (3.0 - 2.0 * t)
 
 
-def _make_ken_burns_clip(
-    image_path: Path,
+def _normalize_stock_video_ffmpeg(
+    raw_video: Path,
+    norm_video: Path,
     target_size: tuple[int, int],
     duration: float,
-    motion: str,
-) -> VideoClip:
-    """Create a smooth sub-pixel Ken Burns VideoClip from an overscanned graded image."""
-    w, h = target_size
-    base = Image.open(image_path).convert("RGB")
-    bw, bh = base.size
+) -> Path:
+    """Pre-scale, cover-crop, loop if shorter, and lock to 24 FPS in fast native C via FFmpeg."""
+    tw, th = target_size
+    vf = f"scale={tw}:{th}:force_original_aspect_ratio=increase,crop={tw}:{th},fps=24"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-stream_loop",
+            "-1",
+            "-i",
+            str(raw_video),
+            "-t",
+            f"{duration:.3f}",
+            "-vf",
+            vf,
+            "-an",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-crf",
+            "17",
+            "-pix_fmt",
+            "yuv420p",
+            str(norm_video),
+        ],
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return norm_video
 
-    def make_frame(t: float) -> np.ndarray:
+
+def _make_scene_clip(
+    asset: PreparedSceneAsset,
+    target_size: tuple[int, int],
+    duration: float,
+    overlays: list[_OverlaySpan],
+    fx_dir: Path,
+    opened_clips: list,
+    pil_sources: list[Image.Image],
+) -> VideoClip:
+    """Build one flat VideoClip for a scene (Ken Burns or normalized stock video + RGBA overlays)."""
+    tw, th = target_size
+    scrim_start = int(th * 0.65)
+    scrim_mult = np.linspace(1.0, 0.56, th - scrim_start, dtype=np.float32)[:, None, None]
+
+    if asset.is_video:
+        norm_mp4 = _normalize_stock_video_ffmpeg(
+            asset.visual_path,
+            fx_dir / f"norm_s{asset.spec.scene_number}.mp4",
+            target_size,
+            duration,
+        )
+        vclip = VideoFileClip(str(norm_mp4)).without_audio()
+        opened_clips.append(vclip)
+
+        def make_frame(t: float) -> np.ndarray:
+            frame = vclip.get_frame(min(t, max(0.0, (vclip.duration or duration) - 0.04))).copy()
+            frame[scrim_start:] = (frame[scrim_start:].astype(np.float32) * scrim_mult).astype(np.uint8)
+            return _blit_overlays(frame, t, overlays)
+
+        clip = VideoClip(make_frame, duration=duration).with_fps(24)
+        opened_clips.append(clip)
+        return clip
+
+    base = Image.open(asset.visual_path).convert("RGB")
+    pil_sources.append(base)
+    bw, bh = base.size
+    motion = asset.spec.camera_motion
+
+    def make_kb_frame(t: float) -> np.ndarray:
         p = _ease_in_out(min(1.0, max(0.0, t / max(duration, 0.01))))
         if motion == "zoom_in":
-            scale = 1.0 - 0.10 * p  # crop shrinks -> zooms in
+            scale = 1.0 - 0.10 * p
             cw, ch = bw * scale, bh * scale
             x0, y0 = (bw - cw) * 0.5, (bh - ch) * 0.5
         elif motion == "zoom_out":
@@ -75,61 +210,16 @@ def _make_ken_burns_clip(
             x0, y0 = (bw - cw) * 0.5, (bh - ch) * 0.5
 
         cropped = base.transform(
-            (w, h),
+            (tw, th),
             Image.Transform.EXTENT,
             (x0, y0, x0 + cw, y0 + ch),
             resample=Image.Resampling.BILINEAR,
         )
-        return np.asarray(cropped)
+        return _blit_overlays(np.asarray(cropped), t, overlays)
 
-    clip = VideoClip(make_frame, duration=duration).with_fps(24)
-    # Keep reference so caller can close underlying PIL image when done
-    clip._pil_source = base  # type: ignore[attr-defined]
+    clip = VideoClip(make_kb_frame, duration=duration).with_fps(24)
+    opened_clips.append(clip)
     return clip
-
-
-def _make_scrim_png(target_size: tuple[int, int], out_png: Path) -> Path:
-    """Create a reusable transparent bottom gradient scrim for stock video clips."""
-    w, h = target_size
-    arr = np.zeros((h, w, 4), dtype=np.uint8)
-    start = int(h * 0.65)
-    alpha = np.linspace(0, 115, h - start, dtype=np.uint8)[:, None]
-    arr[start:, :, 3] = alpha
-    Image.fromarray(arr, mode="RGBA").save(out_png, format="PNG")
-    return out_png
-
-
-def _prepare_stock_video_clip(
-    video_path: Path,
-    target_size: tuple[int, int],
-    duration: float,
-    scrim_png: Path,
-    opened_clips: list,
-) -> VideoClip:
-    """Normalize stock video to target aspect/size, strip audio, loop/trim to exact duration."""
-    tw, th = target_size
-    raw = VideoFileClip(str(video_path)).without_audio()
-    opened_clips.append(raw)
-
-    if raw.duration and raw.duration < duration:
-        clip = raw.with_effects([vfx.Loop(duration=duration)])
-    else:
-        clip = raw.subclipped(0, duration)
-
-    # Cover-scale to target dimensions then center-crop
-    scale = max(tw / clip.w, th / clip.h)
-    resized = clip.resized(scale)
-    cropped = resized.cropped(
-        x_center=resized.w / 2,
-        y_center=resized.h / 2,
-        width=tw,
-        height=th,
-    )
-    scrim = ImageClip(str(scrim_png)).with_duration(duration)
-    opened_clips.extend([resized, cropped, scrim])
-    comp = CompositeVideoClip([cropped, scrim], size=(tw, th)).with_duration(duration)
-    opened_clips.append(comp)
-    return comp
 
 
 def _build_narration_wav(
@@ -202,7 +292,6 @@ def compile_video(
     pil_sources: list[Image.Image] = []
 
     try:
-        scrim_png = _make_scrim_png(target_size, fx_dir / "scrim.png")
         scene_clips: list = []
         scene_durations: list[float] = []
 
@@ -210,35 +299,25 @@ def compile_video(
             scene_dur = round(asset.audio_duration + tail_pad, 3)
             scene_durations.append(scene_dur)
             if progress_cb:
-                progress_cb(f"Composing scene {asset.spec.scene_number} motion layers ({scene_dur:.1f}s)")
+                progress_cb(f"Preparing scene {asset.spec.scene_number} motion layers ({scene_dur:.1f}s)")
 
-            if asset.is_video:
-                base_clip = _prepare_stock_video_clip(
-                    asset.visual_path, target_size, scene_dur, scrim_png, opened_clips
-                )
-            else:
-                base_clip = _make_ken_burns_clip(
-                    asset.visual_path, target_size, scene_dur, asset.spec.camera_motion
-                )
-                opened_clips.append(base_clip)
-                if hasattr(base_clip, "_pil_source"):
-                    pil_sources.append(base_clip._pil_source)  # type: ignore[attr-defined]
-
-            layers: list = [base_clip]
+            overlays: list[_OverlaySpan] = []
 
             # 1. Opening Hook Title Card on Scene 1
             if idx == 0 and options.motion_preset in ("kinetic_shorts", "minimal_editorial"):
                 title_png = render_title_card_png(storyboard.title, target_size, fx_dir / "title_card.png")
-                title_dur = min(2.6, max(1.2, scene_dur - 0.3))
-                title_clip = (
-                    ImageClip(str(title_png))
-                    .with_start(0.15)
-                    .with_duration(title_dur)
-                    .with_position(("center", int(th * 0.14)))
-                    .with_effects([vfx.CrossFadeIn(0.25), vfx.CrossFadeOut(0.3)])
+                title_end = min(scene_dur - 0.15, 2.75)
+                overlays.append(
+                    _load_overlay_span(
+                        title_png,
+                        target_size,
+                        ("center", int(th * 0.14)),
+                        start=0.15,
+                        end=title_end,
+                        fade_in=0.22,
+                        fade_out=0.28,
+                    )
                 )
-                opened_clips.append(title_clip)
-                layers.append(title_clip)
 
             # 2. Top-left Chapter Pill
             if options.motion_preset != "clean_cinema" and asset.spec.chapter_label:
@@ -248,16 +327,19 @@ def compile_video(
                     target_size,
                     fx_dir / f"chap_{asset.spec.scene_number}.png",
                 )
-                chap_dur = min(2.5, max(1.1, scene_dur - 0.3))
-                chap_clip = (
-                    ImageClip(str(chap_png))
-                    .with_start(0.12 if idx > 0 else 0.35)
-                    .with_duration(chap_dur)
-                    .with_position((28, 28))
-                    .with_effects([vfx.CrossFadeIn(0.2), vfx.CrossFadeOut(0.25)])
+                chap_start = 0.12 if idx > 0 else 0.30
+                chap_end = min(scene_dur - 0.15, chap_start + 2.4)
+                overlays.append(
+                    _load_overlay_span(
+                        chap_png,
+                        target_size,
+                        (28, 28),
+                        start=chap_start,
+                        end=chap_end,
+                        fade_in=0.18,
+                        fade_out=0.22,
+                    )
                 )
-                opened_clips.append(chap_clip)
-                layers.append(chap_clip)
 
             # 3. Dynamic Stat Callout Badge
             if asset.spec.callout_stat and options.motion_preset in ("kinetic_shorts", "minimal_editorial"):
@@ -267,17 +349,20 @@ def compile_video(
                     target_size,
                     fx_dir / f"stat_{asset.spec.scene_number}.png",
                 )
-                stat_start = min(0.6, scene_dur * 0.25)
-                stat_dur = max(1.0, min(2.4, scene_dur - stat_start - 0.25))
-                stat_clip = (
-                    ImageClip(str(stat_png))
-                    .with_start(stat_start)
-                    .with_duration(stat_dur)
-                    .with_position((tw - Image.open(stat_png).width - 28, int(th * 0.24)))
-                    .with_effects([vfx.CrossFadeIn(0.22), vfx.CrossFadeOut(0.25)])
+                stat_w = Image.open(stat_png).width
+                stat_start = min(0.55, scene_dur * 0.22)
+                stat_end = min(scene_dur - 0.15, stat_start + 2.4)
+                overlays.append(
+                    _load_overlay_span(
+                        stat_png,
+                        target_size,
+                        (tw - stat_w - 28, int(th * 0.24)),
+                        start=stat_start,
+                        end=stat_end,
+                        fade_in=0.20,
+                        fade_out=0.24,
+                    )
                 )
-                opened_clips.append(stat_clip)
-                layers.append(stat_clip)
 
             # 4. Word-Highlighted Kinetic Captions
             if options.captions_enabled:
@@ -291,25 +376,35 @@ def compile_video(
                 )
                 cap_y = int(th * (0.81 if th > tw else 0.80))
                 for png_path, c_start, c_end in cap_spans:
-                    c_clip = (
-                        ImageClip(str(png_path))
-                        .with_start(c_start)
-                        .with_duration(max(0.06, c_end - c_start))
-                        .with_position(("center", cap_y))
+                    overlays.append(
+                        _load_overlay_span(
+                            png_path,
+                            target_size,
+                            ("center", cap_y),
+                            start=c_start,
+                            end=max(c_start + 0.06, c_end),
+                        )
                     )
-                    opened_clips.append(c_clip)
-                    layers.append(c_clip)
 
-            scene_comp = CompositeVideoClip(layers, size=target_size).with_duration(scene_dur)
+            scene_clip = _make_scene_clip(
+                asset=asset,
+                target_size=target_size,
+                duration=scene_dur,
+                overlays=overlays,
+                fx_dir=fx_dir,
+                opened_clips=opened_clips,
+                pil_sources=pil_sources,
+            )
+
             if options.transition == "crossfade" and idx > 0:
-                scene_comp = scene_comp.with_effects([vfx.CrossFadeIn(overlap)])
+                scene_clip = scene_clip.with_effects([vfx.CrossFadeIn(overlap)])
             elif options.transition == "slide" and idx > 0:
-                scene_comp = scene_comp.with_effects([vfx.SlideIn(overlap, "right")])
+                scene_clip = scene_clip.with_effects([vfx.SlideIn(overlap, "right")])
             elif options.transition == "fade_black":
-                scene_comp = scene_comp.with_effects([vfx.FadeIn(0.25), vfx.FadeOut(0.25)])
+                scene_clip = scene_clip.with_effects([vfx.FadeIn(0.22), vfx.FadeOut(0.22)])
 
-            opened_clips.append(scene_comp)
-            scene_clips.append(scene_comp)
+            opened_clips.append(scene_clip)
+            scene_clips.append(scene_clip)
 
         # Compute exact global start offset of each scene on the concatenated timeline
         scene_offsets: list[float] = []
@@ -326,29 +421,29 @@ def compile_video(
         opened_clips.append(timeline)
         total_duration = float(timeline.duration)
 
-        # 5. Global Bottom Lime Progress Bar
+        # 5. Global Bottom Lime Progress Bar (direct numpy slice)
         if options.motion_preset != "clean_cinema":
-            bar_png = render_progress_bar_png(tw, fx_dir / "progress_bar.png", height=5)
-            bar_clip = (
-                ImageClip(str(bar_png))
-                .with_duration(total_duration)
-                .with_position(lambda t: (int(-tw + tw * min(1.0, t / max(total_duration, 0.01))), th - 5))
-            )
-            opened_clips.append(bar_clip)
-            final_visual = CompositeVideoClip([timeline, bar_clip], size=target_size).with_duration(total_duration)
+            def _with_bar(t: float) -> np.ndarray:
+                frame = timeline.get_frame(t).copy()
+                px = max(1, min(tw, int(round(tw * min(1.0, t / max(total_duration, 0.01))))))
+                frame[-5:, :px] = (193, 242, 97)
+                return frame
+
+            final_visual = VideoClip(_with_bar, duration=total_duration).with_fps(24)
             opened_clips.append(final_visual)
         else:
             final_visual = timeline
 
         if progress_cb:
-            progress_cb("Rendering visual timeline at 24 FPS...")
+            progress_cb("Encoding visual timeline at 24 FPS...")
 
         raw_mp4 = workspace_dir / "raw_visual.mp4"
         final_visual.write_videofile(
             str(raw_mp4),
             fps=24,
             codec="libx264",
-            preset="fast",
+            preset="ultrafast",
+            threads=4,
             audio=False,
             ffmpeg_params=["-pix_fmt", "yuv420p"],
             logger=None,
