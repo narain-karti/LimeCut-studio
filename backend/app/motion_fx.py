@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from app.config import FONTS_DIR
 from app.schemas import MotionPreset, WordTiming
@@ -25,6 +25,64 @@ def _scale_factor(canvas_size: tuple[int, int]) -> float:
 
 def _sc(val: int | float, s: float, minimum: int = 1) -> int:
     return max(minimum, int(round(val * s)))
+
+
+def _add_drop_shadow(card: Image.Image, s: float, glow_rgba: tuple[int, int, int, int] = (0, 0, 0, 130)) -> Image.Image:
+    """Wrap an RGBA card in a soft blurred outer shadow/glow canvas."""
+    pad = _sc(14, s, 6)
+    blur = max(2.0, 6.0 * s)
+    canvas = Image.new("RGBA", (card.width + pad * 2, card.height + pad * 2), (0, 0, 0, 0))
+    silhouette = Image.new("RGBA", card.size, glow_rgba)
+    silhouette.putalpha(card.getchannel("A"))
+    canvas.paste(silhouette, (pad, pad + _sc(3, s, 1)))
+    canvas = canvas.filter(ImageFilter.GaussianBlur(radius=blur))
+    canvas.alpha_composite(card, (pad, pad))
+    return canvas
+
+
+def render_cinema_hud_png(
+    canvas_size: tuple[int, int],
+    out_png: Path,
+    badge_text: str = "1080P · MASTER",
+) -> Path:
+    """Render minimal translucent viewfinder corner brackets and micro telemetry badge."""
+    w, h = canvas_size
+    s = _scale_factor(canvas_size)
+    margin = _sc(24, s, 12)
+    arm = _sc(24, s, 12)
+    lw = max(1, _sc(2, s, 1))
+    bracket = (255, 255, 255, 90)
+
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+
+    # Top-right & bottom brackets (leave top-left clean for chapter pill)
+    corners = [
+        [(w - margin - arm, margin), (w - margin, margin), (w - margin, margin + arm)],
+        [(margin, h - margin - arm), (margin, h - margin), (margin + arm, h - margin)],
+        [(w - margin - arm, h - margin), (w - margin, h - margin), (w - margin, h - margin - arm)],
+    ]
+    for pts in corners:
+        draw.line(pts, fill=bracket, width=lw, joint="curve")
+
+    font = _load_font("medium", _sc(13, s, 9))
+    txt = badge_text.strip().upper()[:20]
+    tb = draw.textbbox((0, 0), txt, font=font)
+    tw_txt, th_txt = tb[2] - tb[0], tb[3] - tb[1]
+    pad_x, pad_y = _sc(12, s, 6), _sc(6, s, 3)
+    dot_r = _sc(4, s, 2)
+    pw = pad_x * 2 + dot_r * 2 + _sc(8, s, 4) + tw_txt
+    ph = th_txt + pad_y * 2 + _sc(2, s, 1)
+    bx = w - margin - pw - _sc(10, s, 4)
+    by = margin + _sc(6, s, 3)
+    draw.rounded_rectangle([bx, by, bx + pw, by + ph], radius=ph // 2, fill=(14, 15, 14, 155), outline=(255, 255, 255, 38), width=1)
+    cy = by + ph // 2
+    draw.ellipse([bx + pad_x, cy - dot_r, bx + pad_x + dot_r * 2, cy + dot_r], fill=LIME)
+    draw.text((bx + pad_x + dot_r * 2 + _sc(7, s, 4), by + pad_y - 1), txt, font=font, fill=MUTED_WHITE)
+
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out_png, format="PNG")
+    return out_png
 
 
 def _load_font(weight: str, size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
@@ -102,7 +160,7 @@ def render_title_card_png(
         ty += line_h
 
     out_png.parent.mkdir(parents=True, exist_ok=True)
-    img.save(out_png, format="PNG")
+    _add_drop_shadow(img, s, (0, 0, 0, 145)).save(out_png, format="PNG")
     return out_png
 
 
@@ -157,7 +215,7 @@ def render_chapter_pill_png(
     )
 
     out_png.parent.mkdir(parents=True, exist_ok=True)
-    img.save(out_png, format="PNG")
+    _add_drop_shadow(img, s, (0, 0, 0, 145)).save(out_png, format="PNG")
     return out_png
 
 
@@ -196,7 +254,7 @@ def render_stat_callout_png(
     draw.text((pad_x, _sc(24, s) + (vb[3] - vb[1]) + _sc(6, s)), lbl_txt, font=lbl_font, fill=MUTED_WHITE)
 
     out_png.parent.mkdir(parents=True, exist_ok=True)
-    img.save(out_png, format="PNG")
+    _add_drop_shadow(img, s, (0, 0, 0, 145)).save(out_png, format="PNG")
     return out_png
 
 

@@ -301,7 +301,7 @@ async def _run_render_pipeline(job_id: str, req: RenderRequest) -> None:
             job.emit("log", {"message": "Waiting for active render in queue..."})
 
         async with _COMPILE_SEM:
-            job.emit("stage", {"stage": "compiling", "message": "Compiling 24 FPS H.264/AAC MP4..."})
+            job.emit("stage", {"stage": "compiling", "message": f"Compiling {req.options.fps} FPS H.264/AAC MP4..."})
 
             video_id = f"{_safe_slug(req.storyboard.title)}_{uuid.uuid4().hex[:6]}"
             out_mp4 = OUTPUTS_DIR / f"{video_id}.mp4"

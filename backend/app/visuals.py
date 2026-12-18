@@ -79,10 +79,12 @@ async def _search_stock(
     kind: MediaType,
     query: str,
     aspect: AspectRatio,
+    quality: VideoQuality = "720p",
 ) -> Optional[tuple[str, str]]:
     """Unified cached stock media lookup for Pexels and Pixabay (video or photo)."""
     is_portrait = aspect == "9:16"
-    cache_key = f"{provider}_{kind}:{aspect}:{query.lower().strip()}"
+    prefer_fhd = quality == "1080p"
+    cache_key = f"{provider}_{kind}:{aspect}:{quality}:{query.lower().strip()}"
     cached = _read_cache(cache_key)
     if cached:
         return cached["url"], cached["attr"]
@@ -103,7 +105,8 @@ async def _search_stock(
                         files = [f for f in vid.get("video_files", []) if f.get("file_type") == "video/mp4" and f.get("link")]
                         if files:
                             files.sort(key=lambda f: f.get("width", 0))
-                            chosen = next((f for f in files if (f.get("width") or 0) >= 720 or (f.get("height") or 0) >= 720), files[-1])
+                            min_dim = 1080 if prefer_fhd else 720
+                            chosen = next((f for f in files if (f.get("width") or 0) >= min_dim or (f.get("height") or 0) >= min_dim), files[-1])
                             result = (chosen["link"], f"Video: {vid.get('user', {}).get('name', 'Pexels Creator')} via Pexels")
                             break
                 elif data.get("photos"):
@@ -124,14 +127,24 @@ async def _search_stock(
                 if kind == "video":
                     for hit in hits:
                         vids = hit.get("videos", {})
-                        cand = next(
-                            (
-                                vids[t]
-                                for t in ("small", "medium", "tiny")
-                                if vids.get(t, {}).get("url") and (vids[t].get("width") or 0) <= 1280
-                            ),
-                            None,
-                        ) or next((vids[t] for t in ("small", "medium", "large") if vids.get(t, {}).get("url")), None)
+                        if prefer_fhd:
+                            cand = next(
+                                (
+                                    vids[t]
+                                    for t in ("large", "medium", "small")
+                                    if vids.get(t, {}).get("url") and 1080 <= (vids[t].get("width") or 0) <= 2560
+                                ),
+                                None,
+                            ) or next((vids[t] for t in ("medium", "large", "small") if vids.get(t, {}).get("url")), None)
+                        else:
+                            cand = next(
+                                (
+                                    vids[t]
+                                    for t in ("small", "medium", "tiny")
+                                    if vids.get(t, {}).get("url") and (vids[t].get("width") or 0) <= 1280
+                                ),
+                                None,
+                            ) or next((vids[t] for t in ("small", "medium", "large") if vids.get(t, {}).get("url")), None)
                         if cand:
                             result = (cand["url"], f"Video: {hit.get('user', 'Pixabay Creator')} via Pixabay")
                             break
@@ -186,8 +199,8 @@ async def fetch_scene_visual(
     seed = seed_base + seed_offset
 
     if media_type == "video":
-        found = await _search_stock("pexels", "video", stock_query, aspect_ratio) or await _search_stock(
-            "pixabay", "video", stock_query, aspect_ratio
+        found = await _search_stock("pexels", "video", stock_query, aspect_ratio, quality) or await _search_stock(
+            "pixabay", "video", stock_query, aspect_ratio, quality
         )
         if found:
             vid_url, attr = found
@@ -203,8 +216,8 @@ async def fetch_scene_visual(
         prepare_scene_image(raw_img, prep_img, (tw, th))
         return prep_img, False, "Visual: Pollinations AI (Flux)"
 
-    photo_found = await _search_stock("pexels", "image", stock_query, aspect_ratio) or await _search_stock(
-        "pixabay", "image", stock_query, aspect_ratio
+    photo_found = await _search_stock("pexels", "image", stock_query, aspect_ratio, quality) or await _search_stock(
+        "pixabay", "image", stock_query, aspect_ratio, quality
     )
     if photo_found:
         img_url, attr = photo_found

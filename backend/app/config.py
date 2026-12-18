@@ -45,6 +45,7 @@ CORS_ORIGINS: list[str] = [
 QUALITY_DIMENSIONS: dict[str, dict[str, tuple[int, int]]] = {
     "480p": {"16:9": (854, 480), "9:16": (480, 854)},
     "720p": {"16:9": (1280, 720), "9:16": (720, 1280)},
+    "1080p": {"16:9": (1920, 1080), "9:16": (1080, 1920)},
 }
 ASPECT_DIMENSIONS: dict[str, tuple[int, int]] = QUALITY_DIMENSIONS["720p"]
 

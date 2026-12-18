@@ -4,14 +4,15 @@
 
 **AI-Powered Text-to-Video Short Generator — From Single Prompt to Narrated, Motion-Polished MP4**
 
-[![CI](https://github.com/narain-karti/LimeCut-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/narain-karti/LimeCut-studio/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
-[![React + Vite](https://img.shields.io/badge/Frontend-React%2019%20%2B%20Vite-646CFF.svg)](https://vite.dev/)
-[![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688.svg)](https://fastapi.tiangolo.com/)
+[![Live App](https://img.shields.io/badge/Live%20Demo-limecut--studio.onrender.com-C1F261?style=flat-square&logo=render&logoColor=0E0F0E)](https://limecut-studio.onrender.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-black.svg?style=flat-square)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg?style=flat-square)](https://www.python.org/)
+[![React + Vite](https://img.shields.io/badge/Frontend-React%2019%20%2B%20Vite-646CFF.svg?style=flat-square)](https://vite.dev/)
+[![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688.svg?style=flat-square)](https://fastapi.tiangolo.com/)
 
 <!-- LIVE_DEMO_START -->
-> **Live Deployment:** _Pending your Render / Hugging Face URL — replace this link once confirmed or set via GitHub repo About URL._
+> **Live Deployment:** **[https://limecut-studio.onrender.com/](https://limecut-studio.onrender.com/)**
+> <sub>Hosted on Render Free Tier — first request may take ~30–50s to wake the container; use <strong>480p</strong> for cloud renders (512 MB RAM) and <strong>720p / 1080p</strong> locally.</sub>
 <!-- LIVE_DEMO_END -->
 
 </div>
@@ -77,7 +78,7 @@ sequenceDiagram
   participant Media as edge-tts & Visual APIs
   participant Engine as MoviePy 2.x + FFmpeg
 
-  User->>UI: Enter topic, scenes (3-5), voice, quality (480p/720p), motion & BGM
+  User->>UI: Enter topic, scenes (3-5), voice, quality (480p/720p/1080p), motion & BGM
   UI->>API: POST /api/storyboard
   API->>AI: Generate StoryboardDraft JSON + visual_style_guide
   AI-->>API: Structured scenes + stock_query + callout_stat
@@ -111,10 +112,10 @@ sequenceDiagram
 | **Storyboard LLM (Primary)** | **Google Gemini `gemini-2.5-flash`** (`google-genai`) | Strict Pydantic JSON storyboard, word-budgeting, style guide, stat callouts | Free tier (`GEMINI_API_KEY`) |
 | **Storyboard LLM (Fallback)** | **Pollinations Text (`openai`)** (`gen.pollinations.ai`) | Automatic fallback if Gemini key is unavailable or returns 401/403/429 | Free token (`POLLINATIONS_API_KEY`) |
 | **AI Image Generation** | **Pollinations.ai (`flux`)** | Style-locked AI imagery at exact aspect/quality dimensions | Free token (`POLLINATIONS_API_KEY`) |
-| **Stock Footage & Photos** | **Pixabay Video/Photo API** + **Pexels API** | Real HD stock clips (`<= 1280px`) and fallback photos with 24h cache | Free keys (`PIXABAY_API_KEY` / optional `PEXELS_API_KEY`) |
+| **Stock Footage & Photos** | **Pixabay Video/Photo API** + **Pexels API** | Real HD stock clips (`480p`/`720p`/`1080p`) and fallback photos with 24h cache | Free keys (`PIXABAY_API_KEY` / optional `PEXELS_API_KEY`) |
 | **Neural Voiceover** | **`edge-tts`** (+ `System.Speech` / `espeak-ng` fallback) | Spoken narration MP3 + `WordBoundary` timestamps for kinetic captions & `.srt` | Zero key required |
-| **Motion Graphics** | **Pillow + bundled `PlusJakartaSans` `.ttf`** | Proportional RGBA title banners, chapter pills, stat cards, word-pop captions | Open source (no ImageMagick) |
-| **Video & Audio Engine** | **MoviePy 2.x + FFmpeg** | Per-scene Ken Burns, `xfade`/slide transitions, `sidechaincompress` BGM ducking, `-16 LUFS` `loudnorm`, `libx264`/`yuv420p`/`aac` 24 FPS | Open source |
+| **Motion Graphics** | **Pillow + bundled `PlusJakartaSans` `.ttf`** | Proportional RGBA title banners, chapter pills, stat cards, word-pop captions, drop shadows & HUD overlays | Open source (no ImageMagick) |
+| **Video & Audio Engine** | **MoviePy 2.x + FFmpeg** | Per-scene Ken Burns, `xfade`/`cinema_mix` transitions, broadcast voice EQ, `sidechaincompress` ducking, `-16 LUFS` `loudnorm`, `24–60 FPS` H.264/AAC | Open source |
 | **Frontend & Audio UX** | **React 19, Vite 6, Tailwind CSS v4, Mermaid, Web Audio API** | Claymorphic single-page studio, floating detached navbar, live SSE stepper, interactive Mermaid diagrams, synthesized hover/click SFX | Open source |
 
 ---
@@ -122,7 +123,7 @@ sequenceDiagram
 ## Key Engineering Highlights (Design Decisions)
 
 1. **Audio-Driven Timeline Locking:** Visual clip durations are never guessed; each scene's duration locks mathematically to its exact synthesized MP3 duration (`ffprobe`) plus transition tail padding so speech never gets cut off or overlaps across `xfade` transitions.
-2. **Low-RAM Streaming Compiler (`< 512 MB` Safe):** Instead of holding all 3–5 scenes and `float32` overlay arrays in RAM simultaneously, [compiler.py](backend/app/compiler.py) renders one scene at a time with `uint8` tight-bounding-box RGBA blitting, calls `gc.collect()` between scenes, separates audio mastering (`_master_audio_m4a`) from the `xfade` video pass, and exposes a **480p Fast (Cloud)** vs **720p HD** toggle.
+2. **Low-RAM Streaming Compiler (`< 512 MB` Safe):** Instead of holding all 3–5 scenes and `float32` overlay arrays in RAM simultaneously, [compiler.py](backend/app/compiler.py) renders one scene at a time with `uint8` tight-bounding-box RGBA blitting, calls `gc.collect()` between scenes, separates audio mastering (`_master_audio_m4a`) from the `xfade` video pass, and exposes **480p** (Cloud), **720p HD**, and **1080p FHD** presets.
 3. **Zero ImageMagick Dependency:** MoviePy's `TextClip` frequently breaks on Windows and minimal Linux containers due to ImageMagick policy/font issues. Rendering overlays with Pillow against bundled `.ttf` fonts works identically on Windows, macOS, and slim Docker images.
 4. **Resilience Against Cloud Failure Modes:** Disk-backed `job.json` + automatic job recovery on `/render`, SSE-to-polling automatic fallback, serialized `edge-tts` semaphore queue with offline `espeak-ng`/`System.Speech` fallback, 24h media query cache, and automatic temp artifact cleanup.
 
@@ -240,8 +241,8 @@ This repository ships a multi-stage [`Dockerfile`](Dockerfile) that compiles `fr
 
 1. **Hugging Face Spaces (Recommended Free Tier — 16 GB RAM, 2 vCPU):**
    - Create a **Docker Space** → set Variable `PORT=7860` → add `GEMINI_API_KEY`, `POLLINATIONS_API_KEY`, and `PIXABAY_API_KEY` under **Settings → Variables and secrets** → push `main`.
-2. **Render (`render.yaml`):**
-   - **New + → Blueprint** (or **Web Service → Docker**) → supply your API keys in Environment Variables. On Render's 512 MB free tier, keep **Output Resolution** set to **480p Fast (Cloud)** (enabled automatically when `RENDER=true`).
+2. **Render (`render.yaml`) — Live at [limecut-studio.onrender.com](https://limecut-studio.onrender.com/):**
+   - **New + → Blueprint** (or **Web Service → Docker**) → supply your API keys in Environment Variables. On Render's 512 MB free tier, keep **Output Resolution** set to **480p** (auto-selected when `RENDER=true`).
 3. **Railway / Fly.io:**
    - Auto-detects [`Dockerfile`](Dockerfile), binds `$PORT`, and probes `/healthz`.
 

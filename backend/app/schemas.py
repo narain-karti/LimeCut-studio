@@ -6,12 +6,12 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 AspectRatio = Literal["16:9", "9:16"]
-VideoQuality = Literal["480p", "720p"]
+VideoQuality = Literal["480p", "720p", "1080p"]
 VisualMode = Literal["hybrid", "ai_image", "stock_video"]
 MediaType = Literal["image", "video"]
 CameraMotion = Literal["zoom_in", "zoom_out", "pan_left", "pan_right", "static"]
 MotionPreset = Literal["kinetic_shorts", "minimal_editorial", "clean_cinema"]
-TransitionStyle = Literal["crossfade", "slide", "fade_black"]
+TransitionStyle = Literal["crossfade", "slide", "fade_black", "cinema_mix"]
 BgmMood = Literal["none", "upbeat_tech", "cinematic_ambient", "lofi_curiosity", "warm_story", "custom"]
 
 
@@ -35,6 +35,7 @@ class SceneSpec(BaseModel):
     chapter_label: str = Field(default="", max_length=40)
     callout_stat: Optional[str] = Field(default=None, max_length=24)
     callout_label: Optional[str] = Field(default=None, max_length=32)
+    clip_start_sec: float = Field(default=0.0, ge=0.0, le=120.0)
 
 
 class StoryboardDraft(BaseModel):
@@ -70,9 +71,11 @@ class RenderOptions(BaseModel):
     voice: str = "en-US-AndrewMultilingualNeural"
     aspect_ratio: AspectRatio = "16:9"
     quality: VideoQuality = "720p"
+    fps: int = Field(default=24, ge=24, le=60)
     visual_mode: VisualMode = "hybrid"
     motion_preset: MotionPreset = "kinetic_shorts"
     transition: TransitionStyle = "crossfade"
+    vfx_boost: bool = False
     captions_enabled: bool = True
     bgm_mood: BgmMood = "lofi_curiosity"
     bgm_volume: float = Field(default=0.22, ge=0.0, le=0.6)

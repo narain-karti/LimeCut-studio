@@ -292,6 +292,7 @@ export function BriefForm({
                   className="w-full rounded-xl bg-white border border-[#E6E8EC] px-3 py-2 text-xs font-medium"
                 >
                   <option value="crossfade">Smooth Crossfade</option>
+                  <option value="cinema_mix">Cinema VFX Mix</option>
                   <option value="slide">Editorial Slide</option>
                   <option value="fade_black">Dip to Black</option>
                 </select>
@@ -300,10 +301,11 @@ export function BriefForm({
                 <label className="block text-[11px] font-semibold text-[#6D7278] mb-1">
                   Output Resolution
                 </label>
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-3 gap-1.5">
                   {[
-                    { id: '480p', label: '480p Fast (Cloud)' },
+                    { id: '480p', label: '480p' },
                     { id: '720p', label: '720p HD' },
+                    { id: '1080p', label: '1080p FHD' },
                   ].map((q) => (
                     <button
                       key={q.id}
