@@ -11,7 +11,7 @@ const TRUST_TOOLS = [
   'Pexels API',
   'edge-tts Neural',
   'MoviePy 2.x',
-  'FFmpeg 8 Mastering',
+  'FFmpeg Mastering',
   'Pillow RGBA FX',
 ];
 
@@ -203,7 +203,7 @@ export function HomePage({ health, samples, onStartWithTopic, onNavigate, onInsp
                   {!health
                     ? 'Waking up studio backend...'
                     : geminiOk
-                    ? 'Pipeline Ready · Gemini + Pollinations + Pixabay'
+                    ? 'Pipeline Ready · Gemini 2.5 Flash + Pollinations + Pixabay'
                     : llmReady
                     ? 'Pipeline Ready · Pollinations AI + Pixabay + FFmpeg'
                     : 'Media Engine Ready · Add LLM Key in backend/.env'}

@@ -37,7 +37,7 @@ const SERVICES_META = [
   { key: 'pixabay', name: 'Pixabay Video & Photo API', role: 'Stock Footage + 24h Cache' },
   { key: 'pexels', name: 'Pexels API (Optional)', role: 'Additional HD Stock Clips' },
   { key: 'edge_tts', name: 'edge-tts Neural Voice', role: 'Free Voiceover + Word Timestamps' },
-  { key: 'ffmpeg', name: 'FFmpeg 8 + MoviePy 2.x', role: 'Timeline, Ducking & H.264 Export' },
+  { key: 'ffmpeg', name: 'FFmpeg + MoviePy 2.x', role: 'Timeline, Ducking & H.264 Export' },
   { key: 'bundled_bgm', name: 'Bundled Royalty-Free BGM', role: '4 Built-In Ambient Loops + SFX' },
   { key: 'jamendo', name: 'Jamendo API (Optional)', role: 'Live CC Music Search' },
 ];
@@ -87,7 +87,7 @@ const ARCHITECTURE_NODES = [
     id: 'master',
     num: '05',
     title: 'Timeline & Mastering',
-    tech: 'MoviePy 2.x + FFmpeg 8',
+    tech: 'MoviePy 2.x + FFmpeg',
     file: 'backend/app/compiler.py & audio_mix.py',
     io: 'sidechaincompress BGM + loudnorm + H.264/AAC 24 FPS',
     desc: 'Locks each visual duration to its exact MP3 length, alpha-blits overlays in tight NumPy bounding boxes, applies transitions, and sidechain-ducks BGM behind speech.',
@@ -172,7 +172,7 @@ const MERMAID_CHARTS = {
   SC -->|"Ducked Music"| AMIX["amix (3 buses) + loudnorm (-16 LUFS)"]
   VOMIX --> AMIX
   SFX --> AMIX
-  VID["MoviePy 24 FPS Raw Video\\n(Ken Burns + Tight RGBA Blit)"] --> MUX["Final Mux (libx264, yuv420p, aac, +faststart)"]
+  VID["Per-Scene MoviePy 24 FPS Clips\\n(Ken Burns + Tight RGBA Blit)"] --> MUX["Final Mux (libx264, yuv420p, aac, +faststart)"]
   AMIX --> MUX`,
   },
 };

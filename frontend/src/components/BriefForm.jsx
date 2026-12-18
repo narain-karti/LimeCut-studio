@@ -24,7 +24,6 @@ export function BriefForm({
   bgmCatalog,
   jamendoEnabled,
   loadingStoryboard,
-  geminiReady,
   onGenerate,
   onLoadTemplate,
 }) {
@@ -483,7 +482,7 @@ export function BriefForm({
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6D7278] hover:text-[#0E0F0E] underline underline-offset-4 cursor-pointer"
         >
           <Film className="w-3.5 h-3.5" />
-          Load Offline Sample Storyboard (Test Render Without Gemini)
+          Load Sample Storyboard (Test Without LLM)
         </button>
 
         <LimeArrowPill onClick={onGenerate} disabled={loadingStoryboard || topic.trim().length < 3}>

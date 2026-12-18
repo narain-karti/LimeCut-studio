@@ -275,7 +275,6 @@ export function StudioPage({ initialTopic, health, samples = [], onVideoCreated 
         bgmCatalog={bgmCatalog}
         jamendoEnabled={jamendoEnabled}
         loadingStoryboard={loadingStoryboard}
-        geminiReady={!!health?.services?.gemini}
         onGenerate={handleGenerateStoryboard}
         onLoadTemplate={handleLoadTemplate}
       />

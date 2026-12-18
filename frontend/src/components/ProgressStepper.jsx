@@ -1,7 +1,7 @@
 import { Check, Loader2, XCircle } from 'lucide-react';
 
 const STEPS = [
-  { id: 'storyboard_ready', num: '01', title: 'Generating Script', sub: 'Gemini JSON Storyboard' },
+  { id: 'storyboard_ready', num: '01', title: 'Generating Script', sub: 'Gemini 2.5 Flash / Fallback JSON' },
   { id: 'assets', num: '02', title: 'Visuals & Voiceover', sub: 'edge-tts + Pollinations / Stock' },
   { id: 'fx_bgm', num: '03', title: 'Motion FX & BGM', sub: 'Pillow Overlays + Ducked Music' },
   { id: 'compiling', num: '04', title: 'Rendering MP4', sub: '24 FPS H.264 / AAC' },
